@@ -46,12 +46,23 @@ import zed.rainxch.core.presentation.components.GitHubStoreImage
 import zed.rainxch.core.presentation.components.chips.KomiChip
 import zed.rainxch.core.presentation.components.chips.KomiChipKind
 import zed.rainxch.core.presentation.components.chips.KomiChipSize
+import org.jetbrains.compose.resources.stringResource
+import zed.rainxch.core.presentation.components.buttons.KomiButton
+import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
+import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
+import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.reviews.CompactRating
 import zed.rainxch.core.presentation.components.surfaces.KomiScreentone
 import zed.rainxch.core.presentation.components.surfaces.KomiSurface
 import zed.rainxch.core.presentation.components.surfaces.KomiSurfaceElevation
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
+import zed.rainxch.githubstore.core.presentation.res.Res
+import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_error
+import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_loading
+import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_not_configured
+import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_retry
+import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_title
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.ClassicPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
@@ -96,6 +107,10 @@ fun KomiRepoCard(
     releasedAt: String? = null,
     ratingAverage: Double? = null,
     ratingCount: Int = 0,
+    aiSummary: String? = null,
+    aiSummaryLoading: Boolean = false,
+    aiSummaryError: String? = null,
+    onGenerateAiSummary: (() -> Unit)? = null,
 ) {
     val colors = LocalPersonality.current.colors
     val tiltDeg =
@@ -115,184 +130,65 @@ fun KomiRepoCard(
         tilt = tiltDeg,
         contentPadding = PaddingValues(if (compact) 13.dp else 15.dp),
     ) {
-        Column {
+        if (compact) {
+            RepoCardMainContent(
+                name = name,
+                owner = owner,
+                language = language,
+                description = description,
+                platforms = platforms,
+                stars = stars,
+                downloads = downloads,
+                releasedAgoDays = releasedAgoDays,
+                monogram = monogram,
+                imageUrl = imageUrl,
+                feed = feed,
+                rank = rank,
+                version = version,
+                dailyStars = dailyStars,
+                compact = true,
+                releasedAt = releasedAt,
+                ratingAverage = ratingAverage,
+                ratingCount = ratingCount,
+                colors = colors,
+                gap = gap,
+            )
+        } else {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                CardIconTile(
-                    monogram = monogram ?: name.take(2),
+                RepoCardMainContent(
+                    name = name,
+                    owner = owner,
+                    language = language,
+                    description = description,
+                    platforms = platforms,
+                    stars = stars,
+                    downloads = downloads,
+                    releasedAgoDays = releasedAgoDays,
+                    monogram = monogram,
                     imageUrl = imageUrl,
-                    size = if (compact) 40.dp else 60.dp,
+                    feed = feed,
+                    rank = rank,
+                    version = version,
+                    dailyStars = dailyStars,
+                    compact = false,
+                    releasedAt = releasedAt,
+                    ratingAverage = ratingAverage,
+                    ratingCount = ratingCount,
                     colors = colors,
+                    gap = gap,
+                    modifier = Modifier.weight(2f),
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    KomiText(
-                        text = name,
-                        role = KomiTextRole.CardTitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(
-                        modifier = Modifier.padding(top = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        KomiText(
-                            text = "@$owner",
-                            role = KomiTextRole.Caption,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (!compact) {
-                            Diamond(color = colors.onSurfaceVariant)
-                            KomiText(
-                                text = language,
-                                role = KomiTextRole.Caption,
-                                color = colors.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    // The review rating sits apart from the stats row, whose star is GitHub stars.
-                    if (ratingAverage != null && ratingCount > 0) {
-                        CompactRating(
-                            average = ratingAverage,
-                            count = ratingCount,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-                }
-                if (!compact) {
-                    CardBadge(
-                        feed = feed,
-                        rank = rank,
-                        dailyStars = dailyStars,
-                        version = version,
-                        releasedAgoDays = releasedAgoDays,
-                        colors = colors,
-                    )
-                }
-            }
-
-            KomiText(
-                text = description,
-                role = KomiTextRole.Body,
-                color = colors.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = gap),
-            )
-
-            if (compact && (platforms.isNotEmpty() || feed != KomiRepoCardFeed.Plain)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = gap),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    platforms.forEach { platform ->
-                        platform.toIcon()?.let { icon ->
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = platform.toLabel(),
-                                modifier = Modifier.size(16.dp),
-                                tint = colors.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    // A narrow grid card has no room for the chart badge beside the name.
-                    Spacer(Modifier.weight(1f))
-                    CardBadge(
-                        feed = feed,
-                        rank = rank,
-                        dailyStars = dailyStars,
-                        version = version,
-                        releasedAgoDays = releasedAgoDays,
-                        colors = colors,
-                    )
-                }
-            } else if (platforms.isNotEmpty()) {
-                FlowRow(
-                    modifier = Modifier.padding(top = gap),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    platforms.forEach { platform ->
-                        KomiChip(
-                            label = platform.toLabel(),
-                            kind = KomiChipKind.Info,
-                            size = KomiChipSize.Md,
-                            leadingContent = {
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    platform.toIcon()?.let { icon ->
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(14.dp),
-                                            tint = colors.onSurface,
-                                        )
-                                    }
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(
-                modifier = Modifier.padding(top = if (compact) 9.dp else 12.dp),
-                thickness = 2.dp,
-                color = colors.divider,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = if (compact) 9.dp else 11.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f, fill = false),
-                ) {
-                    Stat(
-                        icon = Icons.Filled.Star,
-                        value = fmtCompact(stars),
-                        colors = colors,
-                        hero = true,
-                    )
-                    Stat(
-                        icon = Icons.Outlined.Download,
-                        value = fmtCompact(downloads),
-                        colors = colors,
-                    )
-                    if (!compact) {
-                        formatReleasedAgo(releasedAt)?.let { ago ->
-                            Stat(
-                                icon = Icons.Outlined.Schedule,
-                                value = ago,
-                                colors = colors,
-                            )
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!compact) {
-                        KomiText(
-                            text = "Read",
-                            role = KomiTextRole.LabelSmall,
-                            color = colors.onSurface,
-                            modifier = Modifier.padding(end = 2.dp),
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = colors.onSurface,
-                    )
-                }
+                AiSummaryPanel(
+                    summary = aiSummary,
+                    loading = aiSummaryLoading,
+                    error = aiSummaryError,
+                    onGenerate = onGenerateAiSummary,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -708,4 +604,284 @@ private fun KomiRepoCardMangaNightPreview() {
 @Composable
 private fun KomiRepoCardClassicPreview() {
     PersonalityPreview(classicPersonality()) { PreviewCards() }
+}
+
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RepoCardMainContent(
+    name: String,
+    owner: String,
+    language: String,
+    description: String,
+    platforms: ImmutableList<DiscoveryPlatform>,
+    stars: Int,
+    downloads: Int,
+    releasedAgoDays: Int,
+    monogram: String?,
+    imageUrl: String?,
+    feed: KomiRepoCardFeed,
+    rank: Int,
+    version: String?,
+    dailyStars: Int,
+    compact: Boolean,
+    releasedAt: String?,
+    ratingAverage: Double?,
+    ratingCount: Int,
+    colors: PersonalityColors,
+    gap: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            CardIconTile(
+                monogram = monogram ?: name.take(2),
+                imageUrl = imageUrl,
+                size = if (compact) 40.dp else 60.dp,
+                colors = colors,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                KomiText(
+                    text = name,
+                    role = KomiTextRole.CardTitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    modifier = Modifier.padding(top = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    KomiText(
+                        text = "@$owner",
+                        role = KomiTextRole.Caption,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (!compact) {
+                        Diamond(color = colors.onSurfaceVariant)
+                        KomiText(
+                            text = language,
+                            role = KomiTextRole.Caption,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (ratingAverage != null && ratingCount > 0) {
+                    CompactRating(
+                        average = ratingAverage,
+                        count = ratingCount,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+            if (!compact) {
+                CardBadge(
+                    feed = feed,
+                    rank = rank,
+                    dailyStars = dailyStars,
+                    version = version,
+                    releasedAgoDays = releasedAgoDays,
+                    colors = colors,
+                )
+            }
+        }
+
+        KomiText(
+            text = description,
+            role = KomiTextRole.Body,
+            color = colors.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = gap),
+        )
+
+        if (compact && (platforms.isNotEmpty() || feed != KomiRepoCardFeed.Plain)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = gap),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                platforms.forEach { platform ->
+                    platform.toIcon()?.let { icon ->
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = platform.toLabel(),
+                            modifier = Modifier.size(16.dp),
+                            tint = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                CardBadge(
+                    feed = feed,
+                    rank = rank,
+                    dailyStars = dailyStars,
+                    version = version,
+                    releasedAgoDays = releasedAgoDays,
+                    colors = colors,
+                )
+            }
+        } else if (platforms.isNotEmpty()) {
+            FlowRow(
+                modifier = Modifier.padding(top = gap),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                platforms.forEach { platform ->
+                    KomiChip(
+                        label = platform.toLabel(),
+                        kind = KomiChipKind.Info,
+                        size = KomiChipSize.Md,
+                        leadingContent = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                platform.toIcon()?.let { icon ->
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp),
+                                        tint = colors.onSurface,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(
+            modifier = Modifier.padding(top = if (compact) 9.dp else 12.dp),
+            thickness = 2.dp,
+            color = colors.divider,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = if (compact) 9.dp else 11.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f, fill = false),
+            ) {
+                Stat(
+                    icon = Icons.Filled.Star,
+                    value = fmtCompact(stars),
+                    colors = colors,
+                    hero = true,
+                )
+                Stat(
+                    icon = Icons.Outlined.Download,
+                    value = fmtCompact(downloads),
+                    colors = colors,
+                )
+                if (!compact) {
+                    formatReleasedAgo(releasedAt)?.let { ago ->
+                        Stat(
+                            icon = Icons.Outlined.Schedule,
+                            value = ago,
+                            colors = colors,
+                        )
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!compact) {
+                    KomiText(
+                        text = "Read",
+                        role = KomiTextRole.LabelSmall,
+                        color = colors.onSurface,
+                        modifier = Modifier.padding(end = 2.dp),
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = colors.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiSummaryPanel(
+    summary: String?,
+    loading: Boolean,
+    error: String?,
+    onGenerate: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalPersonality.current.colors
+    Column(
+        modifier =
+            modifier
+                .border(1.dp, colors.divider, RoundedCornerShape(12.dp))
+                .background(colors.surfaceVariant.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        KomiText(
+            text = stringResource(Res.string.feed_ai_summary_title),
+            role = KomiTextRole.LabelSmall,
+            color = colors.onSurfaceVariant,
+        )
+        when {
+            loading -> {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    KomiCircularProgress(modifier = Modifier.size(16.dp))
+                    KomiText(
+                        text = stringResource(Res.string.feed_ai_summary_loading),
+                        role = KomiTextRole.Caption,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
+
+            !summary.isNullOrBlank() -> {
+                KomiText(
+                    text = summary,
+                    role = KomiTextRole.Body,
+                    color = colors.onSurface,
+                    maxLines = 5,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            error != null -> {
+                KomiText(
+                    text = stringResource(Res.string.feed_ai_summary_error),
+                    role = KomiTextRole.Caption,
+                    color = colors.error,
+                )
+            }
+
+            else -> {
+                KomiText(
+                    text = stringResource(Res.string.feed_ai_summary_not_configured),
+                    role = KomiTextRole.Caption,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+        if (onGenerate != null && !loading) {
+            KomiButton(
+                onClick = onGenerate,
+                label = stringResource(Res.string.feed_ai_summary_retry),
+                variant = KomiButtonVariant.Tonal,
+                size = KomiButtonSize.Sm,
+            )
+        }
+    }
 }

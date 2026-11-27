@@ -178,6 +178,10 @@ private fun FeedScreen(
                     },
                     feed = if (state.isGridLayout) KomiRepoCardFeed.Plain else KomiRepoCardFeed.Release,
                     compact = state.isGridLayout,
+                    aiSummary = state.aiSummaries[card.repository.id],
+                    aiSummaryLoading = card.repository.id in state.aiSummaryLoadingIds,
+                    aiSummaryError = state.aiSummaryErrors[card.repository.id],
+                    onGenerateAiSummary = { onAction(FeedAction.OnGenerateAiSummary(card.repository)) },
                     modifier = Modifier.fillMaxWidth().animateItem(),
                 )
             }

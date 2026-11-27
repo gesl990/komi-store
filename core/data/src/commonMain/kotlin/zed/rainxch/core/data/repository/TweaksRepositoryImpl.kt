@@ -328,6 +328,38 @@ class TweaksRepositoryImpl(
         if (trimmed.isEmpty()) ksafe.safeDelete(K_MS_REGION) else ksafe.safePut(K_MS_REGION, trimmed)
     }
 
+    override fun getAiSummaryBaseUrl(): Flow<String> = gatedGetFlow(K_AI_SUMMARY_BASE_URL, "")
+
+    override suspend fun setAiSummaryBaseUrl(url: String) {
+        migrationDeferred.await()
+        val trimmed = url.trim().trimEnd('/')
+        if (trimmed.isEmpty()) ksafe.safeDelete(K_AI_SUMMARY_BASE_URL) else ksafe.safePut(K_AI_SUMMARY_BASE_URL, trimmed)
+    }
+
+    override fun getAiSummaryApiKey(): Flow<String> = gatedGetFlow(K_AI_SUMMARY_API_KEY, "")
+
+    override suspend fun setAiSummaryApiKey(apiKey: String) {
+        migrationDeferred.await()
+        val trimmed = apiKey.trim()
+        if (trimmed.isEmpty()) ksafe.safeDelete(K_AI_SUMMARY_API_KEY) else ksafe.safePut(K_AI_SUMMARY_API_KEY, trimmed)
+    }
+
+    override fun getAiSummaryModel(): Flow<String> = gatedGetFlow(K_AI_SUMMARY_MODEL, "")
+
+    override suspend fun setAiSummaryModel(model: String) {
+        migrationDeferred.await()
+        val trimmed = model.trim()
+        if (trimmed.isEmpty()) ksafe.safeDelete(K_AI_SUMMARY_MODEL) else ksafe.safePut(K_AI_SUMMARY_MODEL, trimmed)
+    }
+
+    override fun getAiSummaryLanguage(): Flow<String> = gatedGetFlow(K_AI_SUMMARY_LANGUAGE, DEFAULT_AI_SUMMARY_LANGUAGE)
+
+    override suspend fun setAiSummaryLanguage(language: String) {
+        migrationDeferred.await()
+        val trimmed = language.trim().ifEmpty { DEFAULT_AI_SUMMARY_LANGUAGE }
+        ksafe.safePut(K_AI_SUMMARY_LANGUAGE, trimmed)
+    }
+
     override fun getAppLanguage(): Flow<String?> =
         gatedGetFlow<String?>(K_APP_LANGUAGE, null).map { raw ->
             raw?.trim()?.takeIf { it.isNotEmpty() && AppLanguages.containsTag(it) }
@@ -621,5 +653,10 @@ class TweaksRepositoryImpl(
         private const val K_FAVOURITES_SORT_RULE = "favourites_sort_rule"
         private const val K_CONTENT_WIDTH = "content_width"
         private const val K_CUSTOM_FORGE_HOSTS = "custom_forge_hosts"
+        private const val K_AI_SUMMARY_BASE_URL = "ai_summary_base_url"
+        private const val K_AI_SUMMARY_API_KEY = "ai_summary_api_key"
+        private const val K_AI_SUMMARY_MODEL = "ai_summary_model"
+        private const val K_AI_SUMMARY_LANGUAGE = "ai_summary_language"
+        private const val DEFAULT_AI_SUMMARY_LANGUAGE = "zh-CN"
     }
 }

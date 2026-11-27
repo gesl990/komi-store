@@ -20,6 +20,7 @@ import zed.rainxch.core.domain.helpers.ShareManager
 import zed.rainxch.core.domain.isDesktop
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.account.github.GithubRepoSummary
+import zed.rainxch.core.domain.model.ai.AiSummarySettings
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.hasActualUpdate
 import zed.rainxch.core.domain.model.installation.isReallyInstalled
@@ -30,6 +31,7 @@ import zed.rainxch.core.domain.repository.BrowseFilterStore
 import zed.rainxch.core.domain.repository.FavouritesRepository
 import zed.rainxch.core.domain.repository.HiddenReposRepository
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
+import zed.rainxch.core.domain.repository.AiSummaryRepository
 import zed.rainxch.core.domain.repository.SeenReposRepository
 import zed.rainxch.core.domain.repository.StarredRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
@@ -51,6 +53,7 @@ class FeedViewModel(
     private val userSessionRepository: UserSessionRepository,
     private val tweaksRepository: TweaksRepository,
     private val browseFilterStore: BrowseFilterStore,
+    private val aiSummaryRepository: AiSummaryRepository,
     private val logger: KomiStoreLogger,
     private val shareManager: ShareManager,
 ) : ViewModel() {
@@ -72,6 +75,7 @@ class FeedViewModel(
     private var hiddenIds: Set<Long> = emptySet()
     private var isHideSeenEnabled = false
     private var currentUserLogin: String? = null
+    private var aiSummarySettings = AiSummarySettings()
 
     private val _state = MutableStateFlow(FeedState(selectedPlatform = selectedPlatform))
     val state: StateFlow<FeedState> =
@@ -91,6 +95,7 @@ class FeedViewModel(
                     observeHiddenRepos()
                     observeHideSeenEnabled()
                     observeFeedLayout()
+                    observeAiSummarySettings()
                     observeBrowseFilter()
                     reload(isRefresh = false)
                     hasLoadedInitialData = true
@@ -206,6 +211,10 @@ class FeedViewModel(
                 }
             }
 
+            is FeedAction.OnGenerateAiSummary -> {
+                generateAiSummary(action.repo)
+            }
+
             FeedAction.OnSearchClick,
             FeedAction.OnProfileClick,
             is FeedAction.OnRepoClick,
@@ -302,6 +311,7 @@ class FeedViewModel(
                 isOffline = isOffline,
             )
         }
+        prefetchAiSummaries(visible.map { it.repository })
     }
 
     private fun GithubRepoSummary.toCard() =
@@ -417,6 +427,111 @@ class FeedViewModel(
             }
         }
     }
+
+    private fun observeAiSummarySettings() {
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(
+                tweaksRepository.getAiSummaryBaseUrl(),
+                tweaksRepository.getAiSummaryApiKey(),
+                tweaksRepository.getAiSummaryModel(),
+                tweaksRepository.getAiSummaryLanguage(),
+            ) { baseUrl, apiKey, model, language ->
+                AiSummarySettings(
+                    baseUrl = baseUrl,
+                    apiKey = apiKey,
+                    model = model,
+                    language = language.ifBlank { "zh-CN" },
+                )
+            }.collect { settings ->
+                val languageChanged = settings.language != aiSummarySettings.language
+                aiSummarySettings = settings
+                _state.update { it.copy(aiSummarySettings = settings) }
+                if (languageChanged) {
+                    _state.update { it.copy(aiSummaries = emptyMap(), aiSummaryErrors = emptyMap()) }
+                    prefetchAiSummaries(_state.value.repos.map { it.repository })
+                }
+            }
+        }
+    }
+
+    private fun prefetchAiSummaries(repos: List<zed.rainxch.core.presentation.model.GithubRepoSummaryUi>) {
+        val settings = aiSummarySettings
+        if (!settings.isConfigured()) return
+        repos.forEach { repo ->
+            val current = _state.value
+            if (repo.id in current.aiSummaries || repo.id in current.aiSummaryLoadingIds) return@forEach
+            viewModelScope.launch {
+                val cached = aiSummaryRepository.getCachedSummary(repo.id, settings.language)
+                if (cached != null) {
+                    _state.update { it.copy(aiSummaries = it.aiSummaries + (repo.id to cached)) }
+                } else {
+                    requestAiSummary(repo, settings, force = false)
+                }
+            }
+        }
+    }
+
+    private fun generateAiSummary(repo: zed.rainxch.core.presentation.model.GithubRepoSummaryUi) {
+        val settings = aiSummarySettings
+        if (!settings.isConfigured()) {
+            viewModelScope.launch {
+                _state.update { it.copy(aiSummaryErrors = it.aiSummaryErrors + (repo.id to "AI summary is not configured")) }
+            }
+            return
+        }
+        viewModelScope.launch { requestAiSummary(repo, settings, force = true) }
+    }
+
+    private suspend fun requestAiSummary(
+        repo: zed.rainxch.core.presentation.model.GithubRepoSummaryUi,
+        settings: AiSummarySettings,
+        force: Boolean,
+    ) {
+        val current = _state.value
+        if (repo.id in current.aiSummaryLoadingIds) return
+        if (!force && repo.id in current.aiSummaries) return
+
+        _state.update {
+            it.copy(
+                aiSummaryLoadingIds = it.aiSummaryLoadingIds + repo.id,
+                aiSummaryErrors = it.aiSummaryErrors - repo.id,
+            )
+        }
+
+        val result =
+            aiSummaryRepository.generateSummary(
+                repoId = repo.id,
+                repoName = repo.fullName,
+                repoDescription = repo.description,
+                settings = settings,
+            )
+
+        result.fold(
+            onSuccess = { summary ->
+                aiSummaryRepository.saveSummary(repo.id, settings.language, summary)
+                _state.update {
+                    it.copy(
+                        aiSummaries = it.aiSummaries + (repo.id to summary),
+                        aiSummaryLoadingIds = it.aiSummaryLoadingIds - repo.id,
+                        aiSummaryErrors = it.aiSummaryErrors - repo.id,
+                    )
+                }
+            },
+            onFailure = { error ->
+                if (error is CancellationException) throw error
+                logger.warn("AI summary failed for ${repo.id}: ${error.message}")
+                _state.update {
+                    it.copy(
+                        aiSummaryLoadingIds = it.aiSummaryLoadingIds - repo.id,
+                        aiSummaryErrors = it.aiSummaryErrors + (repo.id to (error.message ?: "Failed to generate summary")),
+                    )
+                }
+            },
+        )
+    }
+
+    private fun AiSummarySettings.isConfigured(): Boolean =
+        baseUrl.isNotBlank() && apiKey.isNotBlank() && model.isNotBlank()
 
     override fun onCleared() {
         super.onCleared()

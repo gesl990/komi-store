@@ -7,6 +7,7 @@ import kotlinx.collections.immutable.toImmutableList
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
 import zed.rainxch.core.domain.model.repository.FeedCategory
 import zed.rainxch.core.presentation.model.DiscoveryRepositoryUi
+import zed.rainxch.core.domain.model.ai.AiSummarySettings
 
 @Immutable
 data class FeedState(
@@ -22,4 +23,8 @@ data class FeedState(
     val isOffline: Boolean = false,
     val errorMessage: String? = null,
     val isGridLayout: Boolean = false,
+    val aiSummarySettings: AiSummarySettings = AiSummarySettings(),
+    val aiSummaries: Map<Long, String> = emptyMap(),
+    val aiSummaryLoadingIds: Set<Long> = emptySet(),
+    val aiSummaryErrors: Map<Long, String> = emptyMap(),
 )

@@ -324,4 +324,16 @@ sealed interface TweaksAction {
     data object OnClearSeenHistoryConfirm : TweaksAction
 
     data object OnShareDiagnosticLogs : TweaksAction
+
+    data class OnAiSummaryBaseUrlChanged(val value: String) : TweaksAction
+
+    data class OnAiSummaryApiKeyChanged(val value: String) : TweaksAction
+
+    data class OnAiSummaryModelChanged(val value: String) : TweaksAction
+
+    data class OnAiSummaryLanguageChanged(val value: String) : TweaksAction
+
+    data object OnAiSummaryApiKeyVisibilityToggle : TweaksAction
+
+    data object OnAiSummarySave : TweaksAction
 }

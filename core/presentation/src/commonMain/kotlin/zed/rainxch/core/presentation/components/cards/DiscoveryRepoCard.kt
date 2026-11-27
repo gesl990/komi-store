@@ -54,6 +54,10 @@ fun DiscoveryRepoCard(
     feed: KomiRepoCardFeed = KomiRepoCardFeed.Plain,
     rank: Int = 1,
     index: Int = 0,
+    aiSummary: String? = null,
+    aiSummaryLoading: Boolean = false,
+    aiSummaryError: String? = null,
+    onGenerateAiSummary: (() -> Unit)? = null,
 ) {
     val repo = discoveryRepositoryUi.repository
     var showActions by remember { mutableStateOf(false) }
@@ -86,6 +90,10 @@ fun DiscoveryRepoCard(
         index = index,
         ratingAverage = repo.ratingAverage,
         ratingCount = repo.ratingCount,
+        aiSummary = aiSummary,
+        aiSummaryLoading = aiSummaryLoading,
+        aiSummaryError = aiSummaryError,
+        onGenerateAiSummary = onGenerateAiSummary,
     )
 
     if (showActions) {

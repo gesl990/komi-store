@@ -107,6 +107,11 @@ data class TweaksState(
     val useMasterByScope: ImmutableMap<ProxyScope, Boolean> =
         ProxyScope.entries.associateWith { false }.toImmutableMap(),
     val isClearSeenHistoryDialogVisible: Boolean = false,
+    val aiSummaryBaseUrl: String = "",
+    val aiSummaryApiKey: String = "",
+    val aiSummaryModel: String = "",
+    val aiSummaryLanguage: String = "zh-CN",
+    val isAiSummaryApiKeyVisible: Boolean = false,
 ) {
     fun useMain(scope: ProxyScope): Boolean = useMasterByScope[scope] ?: false
 

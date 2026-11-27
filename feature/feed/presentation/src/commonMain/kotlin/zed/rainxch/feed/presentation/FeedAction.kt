@@ -48,4 +48,8 @@ sealed interface FeedAction {
     data class OnMarkAsUnseen(
         val repoId: Long,
     ) : FeedAction
+
+    data class OnGenerateAiSummary(
+        val repo: GithubRepoSummaryUi,
+    ) : FeedAction
 }

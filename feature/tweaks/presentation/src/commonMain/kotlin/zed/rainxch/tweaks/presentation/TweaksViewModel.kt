@@ -585,6 +585,29 @@ class TweaksViewModel(
         }
     }
 
+    private fun loadAiSummarySettings() {
+        viewModelScope.launch {
+            tweaksRepository.getAiSummaryBaseUrl().collect { value ->
+                _state.update { it.copy(aiSummaryBaseUrl = value) }
+            }
+        }
+        viewModelScope.launch {
+            tweaksRepository.getAiSummaryApiKey().collect { value ->
+                _state.update { it.copy(aiSummaryApiKey = value) }
+            }
+        }
+        viewModelScope.launch {
+            tweaksRepository.getAiSummaryModel().collect { value ->
+                _state.update { it.copy(aiSummaryModel = value) }
+            }
+        }
+        viewModelScope.launch {
+            tweaksRepository.getAiSummaryLanguage().collect { value ->
+                _state.update { it.copy(aiSummaryLanguage = value.ifBlank { "zh-CN" }) }
+            }
+        }
+    }
+
     private fun loadIncludePreReleases() {
         viewModelScope.launch {
             tweaksRepository.getIncludePreReleases().collect { enabled ->
@@ -1586,6 +1609,37 @@ class TweaksViewModel(
 
             TweaksAction.OnShareDiagnosticLogs -> {
                 viewModelScope.launch { shareDiagnostics() }
+            }
+
+            is TweaksAction.OnAiSummaryBaseUrlChanged -> {
+                _state.update { it.copy(aiSummaryBaseUrl = action.value) }
+            }
+
+            is TweaksAction.OnAiSummaryApiKeyChanged -> {
+                _state.update { it.copy(aiSummaryApiKey = action.value) }
+            }
+
+            is TweaksAction.OnAiSummaryModelChanged -> {
+                _state.update { it.copy(aiSummaryModel = action.value) }
+            }
+
+            is TweaksAction.OnAiSummaryLanguageChanged -> {
+                _state.update { it.copy(aiSummaryLanguage = action.value) }
+            }
+
+            TweaksAction.OnAiSummaryApiKeyVisibilityToggle -> {
+                _state.update { it.copy(isAiSummaryApiKeyVisible = !it.isAiSummaryApiKeyVisible) }
+            }
+
+            TweaksAction.OnAiSummarySave -> {
+                val current = _state.value
+                viewModelScope.launch {
+                    tweaksRepository.setAiSummaryBaseUrl(current.aiSummaryBaseUrl)
+                    tweaksRepository.setAiSummaryApiKey(current.aiSummaryApiKey)
+                    tweaksRepository.setAiSummaryModel(current.aiSummaryModel)
+                    tweaksRepository.setAiSummaryLanguage(current.aiSummaryLanguage.ifBlank { "zh-CN" })
+                    _events.send(TweaksEvent.OnAiSummarySaved)
+                }
             }
         }
     }

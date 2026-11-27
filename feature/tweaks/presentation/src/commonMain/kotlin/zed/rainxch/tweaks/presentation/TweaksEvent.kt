@@ -42,4 +42,6 @@ sealed interface TweaksEvent {
     data object OnAppLanguageChangeRequiresRestart : TweaksEvent
 
     data object OnDiagnosticsShareFailed : TweaksEvent
+
+    data object OnAiSummarySaved : TweaksEvent
 }

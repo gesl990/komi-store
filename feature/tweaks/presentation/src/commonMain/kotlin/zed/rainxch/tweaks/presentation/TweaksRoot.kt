@@ -167,6 +167,10 @@ fun TweaksRoot(
             TweaksEvent.OnDiagnosticsShareFailed -> {
                 coroutineScope.launch { toastState.danger(getString(Res.string.tweaks_diagnostics_share_error)) }
             }
+
+            TweaksEvent.OnAiSummarySaved -> {
+                coroutineScope.launch { toastState.success(getString(Res.string.tweaks_ai_summary_saved)) }
+            }
         }
     }
 

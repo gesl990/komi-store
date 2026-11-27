@@ -82,6 +82,8 @@ import zed.rainxch.core.domain.repository.MirrorRepository
 import zed.rainxch.core.domain.repository.ProxyRepository
 import zed.rainxch.core.domain.repository.RateLimitRepository
 import zed.rainxch.core.domain.repository.ReviewsRepository
+import zed.rainxch.core.domain.repository.AiSummaryRepository
+import zed.rainxch.core.data.repository.AiSummaryRepositoryImpl
 import zed.rainxch.core.domain.repository.SeenReposRepository
 import zed.rainxch.core.domain.repository.StarredRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
@@ -252,6 +254,12 @@ val coreModule =
                 installedAppsRepository = get(),
                 platform = get(),
                 logger = get(),
+            )
+        }
+
+        single<AiSummaryRepository> {
+            AiSummaryRepositoryImpl(
+                cacheManager = get(),
             )
         }
 

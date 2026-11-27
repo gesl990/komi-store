@@ -125,6 +125,22 @@ interface TweaksRepository {
 
     suspend fun setMicrosoftTranslatorRegion(region: String)
 
+    fun getAiSummaryBaseUrl(): Flow<String>
+
+    suspend fun setAiSummaryBaseUrl(url: String)
+
+    fun getAiSummaryApiKey(): Flow<String>
+
+    suspend fun setAiSummaryApiKey(apiKey: String)
+
+    fun getAiSummaryModel(): Flow<String>
+
+    suspend fun setAiSummaryModel(model: String)
+
+    fun getAiSummaryLanguage(): Flow<String>
+
+    suspend fun setAiSummaryLanguage(language: String)
+
     fun getAppLanguage(): Flow<String?>
 
     suspend fun setAppLanguage(tag: String?)
