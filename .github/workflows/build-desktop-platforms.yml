@@ -1,6 +1,7 @@
 name: Build Desktop Platform Installers
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - generate-installers
