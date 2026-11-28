@@ -34,6 +34,7 @@ import zed.rainxch.core.data.network.createPlatformHttpClient
 import zed.rainxch.core.domain.model.ai.AiSummaryException
 import zed.rainxch.core.domain.model.ai.AiSummaryProvider
 import zed.rainxch.core.domain.model.ai.AiSummarySettings
+import zed.rainxch.core.domain.model.ai.isRateOrCrowded
 import zed.rainxch.core.domain.model.settings.AppLanguages
 import zed.rainxch.core.domain.model.settings.ProxyConfig
 import zed.rainxch.core.domain.repository.AiSummaryRepository
@@ -54,10 +55,11 @@ class AiSummaryRepositoryImpl(
     private val executionMutex = Mutex()
     private val priorityMutex = Mutex()
     private var pendingPriorityRequests = 0
-    private val json = Json {
-        ignoreUnknownKeys = true
-        explicitNulls = false
-    }
+    private val json =
+        Json {
+            ignoreUnknownKeys = true
+            explicitNulls = false
+        }
     private val httpClient by lazy {
         createPlatformHttpClient(ProxyConfig.System).config {
             install(ContentNegotiation) {
@@ -68,16 +70,33 @@ class AiSummaryRepositoryImpl(
                 connectTimeoutMillis = 10_000
                 socketTimeoutMillis = 30_000
             }
+            expectSuccess = false
         }
     }
 
     override suspend fun getCachedSummary(
         repoId: Long,
-        provider: AiSummaryProvider,
         language: String,
     ): String? {
         clearLegacySummariesOnce()
-        return cacheManager.get(cacheKey(repoId, provider, language))
+        val key = cacheKey(repoId, language)
+        cacheManager.get<String>(key)?.let { return it }
+        return migrateLegacySummary(repoId, language, key)
+    }
+
+    private suspend fun migrateLegacySummary(
+        repoId: Long,
+        language: String,
+        key: String,
+    ): String? {
+        AiSummaryProvider.entries.forEach { provider ->
+            val legacyKey = legacyCacheKey(repoId, provider, language)
+            val summary = cacheManager.get<String>(legacyKey) ?: return@forEach
+            cacheManager.put(key, summary, SUMMARY_TTL_MS)
+            cacheManager.invalidate(legacyKey)
+            return summary
+        }
+        return null
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -149,28 +168,23 @@ class AiSummaryRepositoryImpl(
             resolveEndpoint(settings)
                 ?: return Result.failure(AiSummaryException.NotConfigured)
 
-        val firstResult = postAndReadCompletion(httpClient, json, endpoint, systemPrompt, prompt)
-        val firstError = firstResult.exceptionOrNull()
-        if (firstResult.isSuccess || firstError !is AiSummaryException.Http || !firstError.isRateOrCrowded()) {
-            return firstResult
+        var result = postAndReadCompletion(httpClient, json, endpoint, systemPrompt, prompt)
+        repeat(RATE_LIMIT_RETRY_COUNT) {
+            val error = result.exceptionOrNull()
+            if (!result.isSuccess && error is AiSummaryException.Http && error.isRateOrCrowded) {
+                delay(RETRY_DELAY_MS)
+                result = postAndReadCompletion(httpClient, json, endpoint, systemPrompt, prompt)
+            }
         }
 
-        delay(RETRY_DELAY_MS)
-
-        val retryResult = postAndReadCompletion(httpClient, json, endpoint, systemPrompt, prompt)
-        if (retryResult.isSuccess) return retryResult
-
-        val retryError = retryResult.exceptionOrNull()
-        if (retryError !is AiSummaryException.Http || !retryError.isRateOrCrowded()) {
-            return retryResult
+        val error = result.exceptionOrNull()
+        if (error is AiSummaryException.Http && error.isRateOrCrowded) {
+            resolveFallbackEndpoint(settings)?.let { fallback ->
+                result = postAndReadCompletion(httpClient, json, fallback, systemPrompt, prompt)
+            }
         }
-
-        val fallbackEndpoint = resolveFallbackEndpoint(settings) ?: return retryResult
-        return postAndReadCompletion(httpClient, json, fallbackEndpoint, systemPrompt, prompt)
+        return result
     }
-
-    private fun AiSummaryException.Http.isRateOrCrowded(): Boolean =
-        statusCode == HTTP_TOO_MANY_REQUESTS || statusCode == HTTP_SERVICE_UNAVAILABLE
 
     private fun resolveFallbackEndpoint(settings: AiSummarySettings): Endpoint? =
         when (settings.provider) {
@@ -192,12 +206,14 @@ class AiSummaryRepositoryImpl(
 
     override suspend fun saveSummary(
         repoId: Long,
-        provider: AiSummaryProvider,
         language: String,
         summary: String,
     ) {
         clearLegacySummariesOnce()
-        cacheManager.put(cacheKey(repoId, provider, language), summary, SUMMARY_TTL_MS)
+        AiSummaryProvider.entries.forEach { provider ->
+            cacheManager.invalidate(legacyCacheKey(repoId, provider, language))
+        }
+        cacheManager.put(cacheKey(repoId, language), summary, SUMMARY_TTL_MS)
     }
 
     private suspend fun clearLegacySummariesOnce() {
@@ -273,6 +289,11 @@ class AiSummaryRepositoryImpl(
 
     private fun cacheKey(
         repoId: Long,
+        language: String,
+    ): String = "ai-summary:$repoId:${language.trim().ifBlank { DEFAULT_LANGUAGE_TAG }}"
+
+    private fun legacyCacheKey(
+        repoId: Long,
         provider: AiSummaryProvider,
         language: String,
     ): String = "ai-summary:$repoId:${provider.name}:$language"
@@ -324,11 +345,10 @@ class AiSummaryRepositoryImpl(
         const val POLLINATIONS_BACKUP_MODEL = "openai-fast"
         const val OLLAMA_CHAT_URL = "http://127.0.0.1:11434/v1/chat/completions"
         const val OLLAMA_MODEL = "llama3.2"
-        const val REQUEST_INTERVAL_MS = 2_000L
+        const val REQUEST_INTERVAL_MS = 4_000L
         const val RETRY_DELAY_MS = 4_000L
+        const val RATE_LIMIT_RETRY_COUNT = 3
         const val PRIORITY_POLL_DELAY_MS = 100L
-        const val HTTP_TOO_MANY_REQUESTS = 429
-        const val HTTP_SERVICE_UNAVAILABLE = 503
     }
 }
 
@@ -401,7 +421,11 @@ private suspend fun postAndReadCompletion(
 
 private fun aiSummaryTransportException(e: Exception): AiSummaryException.Transport {
     val reason = e::class.simpleName ?: "Exception"
-    val detail = e.message?.trim()?.take(80)?.takeIf { it.isNotBlank() }
+    val detail =
+        e.message
+            ?.trim()
+            ?.take(80)
+            ?.takeIf { it.isNotBlank() }
     return AiSummaryException.Transport(
         reason = if (detail != null) "$reason: $detail" else reason,
     )

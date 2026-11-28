@@ -16,3 +16,10 @@ sealed class AiSummaryException : Exception() {
 
     data object NotConfigured : AiSummaryException()
 }
+
+val AiSummaryException.Http.isRateOrCrowded: Boolean
+    get() = statusCode == HTTP_TOO_MANY_REQUESTS || statusCode == HTTP_PAYMENT_REQUIRED || statusCode == HTTP_SERVICE_UNAVAILABLE
+
+private const val HTTP_TOO_MANY_REQUESTS = 429
+private const val HTTP_PAYMENT_REQUIRED = 402
+private const val HTTP_SERVICE_UNAVAILABLE = 503

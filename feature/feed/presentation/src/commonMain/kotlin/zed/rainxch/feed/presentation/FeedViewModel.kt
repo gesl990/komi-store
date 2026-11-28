@@ -23,6 +23,7 @@ import zed.rainxch.core.domain.model.account.github.GithubRepoSummary
 import zed.rainxch.core.domain.model.ai.AiSummaryException
 import zed.rainxch.core.domain.model.ai.AiSummaryProvider
 import zed.rainxch.core.domain.model.ai.AiSummarySettings
+import zed.rainxch.core.domain.model.ai.isRateOrCrowded
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.hasActualUpdate
 import zed.rainxch.core.domain.model.installation.isReallyInstalled
@@ -88,6 +89,7 @@ class FeedViewModel(
     private var isHideSeenEnabled = false
     private var currentUserLogin: String? = null
     private var aiSummarySettings = AiSummarySettings()
+    private val aiSummaryRateLimitedIds = mutableSetOf<Long>()
 
     private val _state = MutableStateFlow(FeedState(selectedPlatform = selectedPlatform))
     val state: StateFlow<FeedState> =
@@ -462,6 +464,7 @@ class FeedViewModel(
                     aiSummarySettings = settings
                     _state.update { it.copy(aiSummarySettings = settings) }
                     if (settingsChanged) {
+                        aiSummaryRateLimitedIds.clear()
                         _state.update { it.copy(aiSummaries = emptyMap(), aiSummaryErrors = emptyMap()) }
                         prefetchAiSummaries(_state.value.repos.map { it.repository })
                     }
@@ -471,21 +474,20 @@ class FeedViewModel(
 
     private fun prefetchAiSummaries(repos: List<zed.rainxch.core.presentation.model.GithubRepoSummaryUi>) {
         val settings = aiSummarySettings
-        if (!settings.isConfigured) return
         repos.forEach { repo ->
             val current = _state.value
-            if (repo.id in current.aiSummaries || repo.id in current.aiSummaryLoadingIds) return@forEach
+            if (repo.id in current.aiSummaries ||
+                repo.id in current.aiSummaryLoadingIds ||
+                repo.id in aiSummaryRateLimitedIds
+            ) {
+                return@forEach
+            }
             viewModelScope.launch {
-                val cached =
-                    aiSummaryRepository.getCachedSummary(
-                        repo.id,
-                        settings.provider,
-                        settings.effectiveLanguage(),
-                    )
+                val cached = aiSummaryRepository.getCachedSummary(repo.id, settings.effectiveLanguage())
                 if (cached != null) {
                     _state.update { it.copy(aiSummaries = it.aiSummaries + (repo.id to cached)) }
-                } else {
-                    requestAiSummary(repo, settings, force = false)
+                } else if (settings.isConfigured) {
+                    requestAiSummary(repo, settings, forceRefresh = false)
                 }
             }
         }
@@ -501,6 +503,7 @@ class FeedViewModel(
             return
         }
         if (repo.id in _state.value.aiSummaryLoadingIds) return
+        aiSummaryRateLimitedIds -= repo.id
         _state.update {
             it.copy(
                 aiSummaryLoadingIds = it.aiSummaryLoadingIds + repo.id,
@@ -508,14 +511,14 @@ class FeedViewModel(
             )
         }
         viewModelScope.launch {
-            requestAiSummary(repo, settings, force = true, markLoading = false, priority = true)
+            requestAiSummary(repo, settings, forceRefresh = true, markLoading = false, priority = true)
         }
     }
 
     private suspend fun requestAiSummary(
         repo: zed.rainxch.core.presentation.model.GithubRepoSummaryUi,
         settings: AiSummarySettings,
-        force: Boolean,
+        forceRefresh: Boolean,
         markLoading: Boolean = true,
         priority: Boolean = false,
     ) {
@@ -529,7 +532,7 @@ class FeedViewModel(
                 )
             }
         }
-        if (!force && repo.id in current.aiSummaries) return
+        if (!forceRefresh && repo.id in current.aiSummaries) return
 
         val summaryLanguage = settings.effectiveLanguage()
         val result =
@@ -548,7 +551,8 @@ class FeedViewModel(
 
         result.fold(
             onSuccess = { summary ->
-                aiSummaryRepository.saveSummary(repo.id, settings.provider, summaryLanguage, summary)
+                aiSummaryRepository.saveSummary(repo.id, summaryLanguage, summary)
+                aiSummaryRateLimitedIds -= repo.id
                 _state.update {
                     it.copy(
                         aiSummaries = it.aiSummaries + (repo.id to summary),
@@ -560,11 +564,17 @@ class FeedViewModel(
             onFailure = { error ->
                 if (error is CancellationException) throw error
                 logger.warn("AI summary failed for ${repo.id}: ${error::class.simpleName}")
-                val message = aiSummaryErrorMessage(error)
+                val rateLimited = error is AiSummaryException.Http && error.isRateOrCrowded
+                if (rateLimited) aiSummaryRateLimitedIds += repo.id
                 _state.update {
                     it.copy(
                         aiSummaryLoadingIds = it.aiSummaryLoadingIds - repo.id,
-                        aiSummaryErrors = it.aiSummaryErrors + (repo.id to message),
+                        aiSummaryErrors =
+                            if (rateLimited) {
+                                it.aiSummaryErrors - repo.id
+                            } else {
+                                it.aiSummaryErrors + (repo.id to aiSummaryErrorMessage(error))
+                            },
                     )
                 }
             },
@@ -624,7 +634,11 @@ class FeedViewModel(
             }
 
             null -> {
-                val detail = error.message?.trim()?.take(80)?.takeIf { it.isNotBlank() }
+                val detail =
+                    error.message
+                        ?.trim()
+                        ?.take(80)
+                        ?.takeIf { it.isNotBlank() }
                 if (detail != null) {
                     getString(Res.string.feed_ai_summary_error_unknown, detail)
                 } else {
