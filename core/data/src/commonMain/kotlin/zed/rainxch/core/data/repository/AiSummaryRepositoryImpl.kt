@@ -11,6 +11,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -25,6 +27,7 @@ import zed.rainxch.core.data.dto.ai.ChatMessageDto
 import zed.rainxch.core.domain.model.ai.AiSummaryException
 import zed.rainxch.core.domain.model.ai.AiSummaryProvider
 import zed.rainxch.core.domain.model.ai.AiSummarySettings
+import zed.rainxch.core.domain.model.settings.AppLanguages
 import zed.rainxch.core.domain.repository.AiSummaryRepository
 
 private const val ERROR_DETAIL_LIMIT = 300
@@ -39,26 +42,33 @@ class AiSummaryRepositoryImpl(
     private val cacheManager: CacheManager,
     private val httpClient: HttpClient,
 ) : AiSummaryRepository {
+    private val cacheCleanupMutex = Mutex()
+    private var cacheCleanupDone = false
+
     override suspend fun getCachedSummary(
         repoId: Long,
         provider: AiSummaryProvider,
         language: String,
-    ): String? = cacheManager.get(cacheKey(repoId, provider, language))
+    ): String? {
+        clearLegacySummariesOnce()
+        return cacheManager.get(cacheKey(repoId, provider, language))
+    }
 
     @Suppress("TooGenericExceptionCaught")
     override suspend fun generateSummary(
         repoId: Long,
         repoName: String,
+        repoTopics: List<String>,
         repoDescription: String?,
         settings: AiSummarySettings,
     ): Result<String> {
         val endpoint =
             resolveEndpoint(settings)
                 ?: return Result.failure(AiSummaryException.NotConfigured)
-        val prompt = buildPrompt(repoName, repoDescription, settings.language)
+        val prompt = buildPrompt(repoName, repoTopics, repoDescription, settings.language)
 
         return try {
-            postAndReadCompletion(httpClient, endpoint, prompt)
+            postAndReadCompletion(httpClient, endpoint, summarySystemPrompt(settings.language), prompt)
         } catch (e: CancellationException) {
             throw e
         } catch (e: AiSummaryException) {
@@ -74,7 +84,20 @@ class AiSummaryRepositoryImpl(
         language: String,
         summary: String,
     ) {
+        clearLegacySummariesOnce()
         cacheManager.put(cacheKey(repoId, provider, language), summary, SUMMARY_TTL_MS)
+    }
+
+    private suspend fun clearLegacySummariesOnce() {
+        if (cacheCleanupDone) return
+        cacheCleanupMutex.withLock {
+            if (cacheCleanupDone) return
+            if (cacheManager.get<String>(SUMMARY_SCHEMA_KEY) != SUMMARY_SCHEMA_VERSION) {
+                cacheManager.invalidateByPrefix(SUMMARY_CACHE_PREFIX)
+                cacheManager.put(SUMMARY_SCHEMA_KEY, SUMMARY_SCHEMA_VERSION, SUMMARY_SCHEMA_TTL_MS)
+            }
+            cacheCleanupDone = true
+        }
     }
 
     private fun resolveEndpoint(settings: AiSummarySettings): Endpoint? =
@@ -144,18 +167,46 @@ class AiSummaryRepositoryImpl(
 
     private fun buildPrompt(
         repoName: String,
+        repoTopics: List<String>,
         repoDescription: String?,
         language: String,
     ): String =
         buildString {
-            appendLine("Target language: $language")
+            appendLine("Output language: ${languageLabel(language)}")
             appendLine("Repository name: $repoName")
+            val topics =
+                repoTopics
+                    .filter { it.isNotBlank() }
+                    .take(MAX_TOPIC_COUNT)
+                    .joinToString(", ")
+            appendLine("Repository tags: ${topics.ifBlank { "none" }}")
             append("Repository description: ")
             append(repoDescription?.takeIf { it.isNotBlank() } ?: "No description provided.")
         }
 
+    private fun summarySystemPrompt(language: String): String =
+        """
+        你是应用商店的编辑，为开源项目写一句话功能介绍。
+        必须用${languageLabel(language)}输出，不要逐字直译英文简介。
+        综合项目名称、标签和描述，提炼这个软件的“核心用途”和“主要功能亮点”。
+        用普通用户一眼能看懂的大白话，控制在 60 字以内，先说用途再说亮点，直击重点。
+        只输出纯文本一句话，不要 Markdown、标题、项目符号、引号或额外说明。
+        信息不足时只依据已有内容谨慎概括，不要编造功能。
+        """.trimIndent()
+
+    private fun languageLabel(language: String): String {
+        val tag = language.trim().ifBlank { DEFAULT_LANGUAGE_TAG }
+        return AppLanguages.findByTag(tag)?.displayName ?: tag
+    }
+
     private companion object {
         const val SUMMARY_TTL_MS = 30L * 24 * 60 * 60 * 1000
+        const val SUMMARY_CACHE_PREFIX = "ai-summary:"
+        const val SUMMARY_SCHEMA_KEY = "ai-summary-schema-version"
+        const val SUMMARY_SCHEMA_VERSION = "llm-summaries-v1"
+        const val SUMMARY_SCHEMA_TTL_MS = 10L * 365 * 24 * 60 * 60 * 1000
+        const val MAX_TOPIC_COUNT = 10
+        const val DEFAULT_LANGUAGE_TAG = "zh-CN"
         const val POLLINATIONS_CHAT_URL = "https://text.pollinations.ai/openai/chat/completions"
         const val POLLINATIONS_MODEL = "openai"
         const val POLLINATIONS_BACKUP_MODEL = "openai-fast"
@@ -167,6 +218,7 @@ class AiSummaryRepositoryImpl(
 private suspend fun postAndReadCompletion(
     client: HttpClient,
     endpoint: Endpoint,
+    systemPrompt: String,
     prompt: String,
 ): Result<String> {
     val request =
@@ -174,13 +226,7 @@ private suspend fun postAndReadCompletion(
             model = endpoint.model,
             messages =
                 listOf(
-                    ChatMessageDto(
-                        role = "system",
-                        content =
-                            "You introduce open source repositories. " +
-                                "Reply with a short plain-text introduction in the requested language. " +
-                                "Use 3 to 5 short sentences. Do not use markdown, bullets, or titles.",
-                    ),
+                    ChatMessageDto(role = "system", content = systemPrompt),
                     ChatMessageDto(role = "user", content = prompt),
                 ),
             temperature = 0.3,

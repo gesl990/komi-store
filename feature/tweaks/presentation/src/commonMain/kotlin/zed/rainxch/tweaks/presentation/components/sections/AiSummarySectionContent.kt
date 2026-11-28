@@ -63,16 +63,16 @@ fun AiSummarySectionContent(
     val providerEntries =
         persistentListOf<KomiMenuEntry>(
             KomiMenuItem(
-                id = AiSummaryProvider.GOOGLE_TRANSLATE.name,
-                label = stringResource(Res.string.tweaks_ai_summary_provider_google_translate),
-            ),
-            KomiMenuItem(
                 id = AiSummaryProvider.POLLINATIONS.name,
                 label = stringResource(Res.string.tweaks_ai_summary_provider_pollinations),
             ),
             KomiMenuItem(
                 id = AiSummaryProvider.FREE_AI.name,
                 label = stringResource(Res.string.tweaks_ai_summary_provider_free),
+            ),
+            KomiMenuItem(
+                id = AiSummaryProvider.GOOGLE_TRANSLATE.name,
+                label = stringResource(Res.string.tweaks_ai_summary_provider_google_translate),
             ),
             KomiMenuItem(
                 id = AiSummaryProvider.OLLAMA.name,
@@ -145,9 +145,9 @@ fun AiSummarySectionContent(
                     )
                 }
 
-                AiSummaryProvider.GOOGLE_TRANSLATE,
                 AiSummaryProvider.POLLINATIONS,
                 AiSummaryProvider.FREE_AI,
+                AiSummaryProvider.GOOGLE_TRANSLATE,
                 -> {
                     // Built-in channels do not need credentials.
                 }

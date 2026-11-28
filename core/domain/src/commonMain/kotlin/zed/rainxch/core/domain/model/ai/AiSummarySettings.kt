@@ -1,7 +1,7 @@
 package zed.rainxch.core.domain.model.ai
 
 data class AiSummarySettings(
-    val provider: AiSummaryProvider = AiSummaryProvider.GOOGLE_TRANSLATE,
+    val provider: AiSummaryProvider = AiSummaryProvider.POLLINATIONS,
     val baseUrl: String = "",
     val apiKey: String = "",
     val model: String = "",

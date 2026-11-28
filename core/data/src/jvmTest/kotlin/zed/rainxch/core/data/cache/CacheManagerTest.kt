@@ -46,6 +46,23 @@ class CacheManagerTest {
             assertEquals(setOf("details:releases:small"), dao.rows.keys)
         }
 
+    @Test
+    fun invalidating_a_prefix_drops_both_memory_and_disk_rows() =
+        runBlocking {
+            val dao = FakeCacheDao()
+            val cache = CacheManager(dao)
+            val oldKey = "ai-summary:1:GOOGLE_TRANSLATE:zh-CN"
+
+            cache.put(oldKey, "old translation", CacheManager.FEED)
+            cache.put("feed:all:1", "keep", CacheManager.FEED)
+
+            cache.invalidateByPrefix("ai-summary:")
+
+            assertNull(cache.get<String>(oldKey))
+            assertEquals(setOf("feed:all:1"), dao.rows.keys)
+            assertEquals("keep", cache.get<String>("feed:all:1"))
+        }
+
     private class FakeCacheDao(
         private val failReads: Boolean = false,
     ) : CacheDao {

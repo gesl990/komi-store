@@ -9,6 +9,6 @@ enum class AiSummaryProvider {
     ;
 
     companion object {
-        fun fromName(raw: String?): AiSummaryProvider = entries.firstOrNull { it.name == raw } ?: GOOGLE_TRANSLATE
+        fun fromName(raw: String?): AiSummaryProvider = entries.firstOrNull { it.name == raw } ?: POLLINATIONS
     }
 }

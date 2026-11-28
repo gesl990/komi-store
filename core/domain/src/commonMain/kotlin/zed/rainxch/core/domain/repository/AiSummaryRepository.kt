@@ -13,6 +13,7 @@ interface AiSummaryRepository {
     suspend fun generateSummary(
         repoId: Long,
         repoName: String,
+        repoTopics: List<String>,
         repoDescription: String?,
         settings: AiSummarySettings,
     ): Result<String>

@@ -55,6 +55,7 @@ class TweaksRepositoryImpl(
         migrationScope.launch {
             try {
                 migrateAiSummarySettingsToDataStore()
+                migrateAiSummaryProviderToBuiltInLlm()
                 migrateDataStoreToKSafe(
                     legacy = dataStore,
                     ksafe = ksafe,
@@ -83,7 +84,7 @@ class TweaksRepositoryImpl(
             if (baseUrl.isNotBlank() && apiKey.isNotBlank() && model.isNotBlank()) {
                 AiSummaryProvider.CUSTOM
             } else {
-                AiSummaryProvider.GOOGLE_TRANSLATE
+                AiSummaryProvider.POLLINATIONS
             }
 
         dataStore.edit { prefs ->
@@ -107,6 +108,19 @@ class TweaksRepositoryImpl(
         ksafe.safeDelete(K_AI_SUMMARY_API_KEY)
         ksafe.safeDelete(K_AI_SUMMARY_MODEL)
         ksafe.safeDelete(K_AI_SUMMARY_LANGUAGE)
+    }
+
+    private suspend fun migrateAiSummaryProviderToBuiltInLlm() {
+        val snapshot = dataStore.data.first()
+        if (snapshot[P_AI_SUMMARY_LLM_MIGRATED] == true) return
+
+        dataStore.edit { prefs ->
+            val current = prefs[P_AI_SUMMARY_PROVIDER]?.let { AiSummaryProvider.fromName(it) }
+            if (current == null || current == AiSummaryProvider.GOOGLE_TRANSLATE) {
+                prefs[P_AI_SUMMARY_PROVIDER] = AiSummaryProvider.POLLINATIONS.name
+            }
+            prefs[P_AI_SUMMARY_LLM_MIGRATED] = true
+        }
     }
 
     private inline fun <reified T> gatedGetFlow(
@@ -718,6 +732,7 @@ class TweaksRepositoryImpl(
         private const val K_AI_SUMMARY_MODEL = "ai_summary_model"
         private const val K_AI_SUMMARY_LANGUAGE = "ai_summary_language"
         private val P_AI_SUMMARY_MIGRATED = booleanPreferencesKey("ai_summary_migrated_from_ksafe")
+        private val P_AI_SUMMARY_LLM_MIGRATED = booleanPreferencesKey("ai_summary_llm_default_migrated")
         private val P_AI_SUMMARY_PROVIDER = stringPreferencesKey("ai_summary_provider")
         private val P_AI_SUMMARY_BASE_URL = stringPreferencesKey("ai_summary_base_url")
         private val P_AI_SUMMARY_API_KEY = stringPreferencesKey("ai_summary_api_key")

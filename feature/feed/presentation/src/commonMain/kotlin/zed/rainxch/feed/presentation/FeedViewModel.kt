@@ -538,6 +538,7 @@ class FeedViewModel(
                 aiSummaryRepository.generateSummary(
                     repoId = repo.id,
                     repoName = repo.fullName,
+                    repoTopics = repo.topics.orEmpty(),
                     repoDescription = repo.description,
                     settings = settings,
                 )
