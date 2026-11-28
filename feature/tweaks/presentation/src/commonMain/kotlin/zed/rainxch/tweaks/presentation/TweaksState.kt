@@ -108,7 +108,7 @@ data class TweaksState(
     val useMasterByScope: ImmutableMap<ProxyScope, Boolean> =
         ProxyScope.entries.associateWith { false }.toImmutableMap(),
     val isClearSeenHistoryDialogVisible: Boolean = false,
-    val aiSummaryProvider: AiSummaryProvider = AiSummaryProvider.POLLINATIONS,
+    val aiSummaryProvider: AiSummaryProvider = AiSummaryProvider.GOOGLE_TRANSLATE,
     val aiSummaryBaseUrl: String = "",
     val aiSummaryApiKey: String = "",
     val aiSummaryModel: String = "",

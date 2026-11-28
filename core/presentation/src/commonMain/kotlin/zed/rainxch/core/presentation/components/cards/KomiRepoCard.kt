@@ -1,7 +1,9 @@
 package zed.rainxch.core.presentation.components.cards
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,7 +68,7 @@ import zed.rainxch.core.presentation.utils.toIcon
 import zed.rainxch.core.presentation.utils.toLabel
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun KomiRepoCard(
     name: String,
@@ -105,13 +107,14 @@ fun KomiRepoCard(
             0f
         }
     val gap = if (compact) 9.dp else 11.dp
+    val splitAiPanel = !compact && onGenerateAiSummary != null
 
     KomiSurface(
         modifier = modifier.fillMaxWidth(),
         elevation = KomiSurfaceElevation.Card,
         screentone = KomiScreentone.Corner,
-        onClick = onOpen,
-        onLongClick = onLongPress,
+        onClick = if (splitAiPanel) null else onOpen,
+        onLongClick = if (splitAiPanel) null else onLongPress,
         tilt = tiltDeg,
         contentPadding = PaddingValues(if (compact) 13.dp else 15.dp),
     ) {
@@ -168,7 +171,13 @@ fun KomiRepoCard(
                     ratingCount = ratingCount,
                     colors = colors,
                     gap = gap,
-                    modifier = Modifier.weight(0.65f),
+                    modifier =
+                        Modifier
+                            .weight(2f)
+                            .combinedClickable(
+                                onClick = onOpen,
+                                onLongClick = onLongPress,
+                            ),
                 )
                 KomiVerticalDivider(
                     modifier = Modifier.fillMaxHeight(),
@@ -179,7 +188,7 @@ fun KomiRepoCard(
                     loading = aiSummaryLoading,
                     error = aiSummaryError,
                     onGenerate = onGenerateAiSummary,
-                    modifier = Modifier.weight(0.35f),
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -522,6 +531,7 @@ private fun shorten(
     }
 }
 
+@Suppress("CyclomaticComplexMethod")
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RepoCardMainContent(

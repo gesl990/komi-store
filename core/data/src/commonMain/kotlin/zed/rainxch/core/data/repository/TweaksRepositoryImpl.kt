@@ -83,7 +83,7 @@ class TweaksRepositoryImpl(
             if (baseUrl.isNotBlank() && apiKey.isNotBlank() && model.isNotBlank()) {
                 AiSummaryProvider.CUSTOM
             } else {
-                AiSummaryProvider.POLLINATIONS
+                AiSummaryProvider.GOOGLE_TRANSLATE
             }
 
         dataStore.edit { prefs ->

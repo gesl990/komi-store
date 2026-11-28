@@ -91,6 +91,16 @@ class TranslationRepositoryImpl(
         return result
     }
 
+    override suspend fun translateWithGoogle(
+        text: String,
+        targetLanguage: String,
+    ): TranslationResult =
+        googleTranslator.translate(
+            text = text.take(googleTranslator.maxChunkSize),
+            targetLanguage = targetLanguage,
+            sourceLanguage = "auto",
+        )
+
     private fun protectFromTranslation(text: String): TranslationProtection {
         val spans = mutableListOf<String>()
         var masked = text

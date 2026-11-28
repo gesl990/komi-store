@@ -1,5 +1,6 @@
 package zed.rainxch.core.presentation.components.cards
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,7 +22,6 @@ import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.githubstore.core.presentation.res.Res
-import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_error
 import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_loading
 import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_not_configured
 import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_retry
@@ -89,9 +89,15 @@ internal fun AiSummaryPanel(
 
             error != null -> {
                 KomiText(
-                    text = stringResource(Res.string.feed_ai_summary_error),
+                    text = error,
                     role = KomiTextRole.Caption,
                     color = colors.error,
+                    maxLines = 6,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier =
+                        Modifier.clickable(enabled = onGenerate != null) {
+                            onGenerate?.invoke()
+                        },
                 )
             }
 

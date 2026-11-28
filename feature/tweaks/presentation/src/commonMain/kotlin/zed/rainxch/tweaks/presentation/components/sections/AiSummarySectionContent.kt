@@ -32,6 +32,7 @@ import zed.rainxch.githubstore.core.presentation.res.tweaks_ai_summary_model_pla
 import zed.rainxch.githubstore.core.presentation.res.tweaks_ai_summary_provider
 import zed.rainxch.githubstore.core.presentation.res.tweaks_ai_summary_provider_custom
 import zed.rainxch.githubstore.core.presentation.res.tweaks_ai_summary_provider_free
+import zed.rainxch.githubstore.core.presentation.res.tweaks_ai_summary_provider_google_translate
 import zed.rainxch.githubstore.core.presentation.res.tweaks_ai_summary_provider_ollama
 import zed.rainxch.githubstore.core.presentation.res.tweaks_ai_summary_provider_pollinations
 import zed.rainxch.githubstore.core.presentation.res.tweaks_ai_summary_save
@@ -45,6 +46,7 @@ import zed.rainxch.tweaks.presentation.components.shell.SettingsValuePill
 @Composable
 private fun aiSummaryProviderLabel(provider: AiSummaryProvider): String =
     when (provider) {
+        AiSummaryProvider.GOOGLE_TRANSLATE -> stringResource(Res.string.tweaks_ai_summary_provider_google_translate)
         AiSummaryProvider.POLLINATIONS -> stringResource(Res.string.tweaks_ai_summary_provider_pollinations)
         AiSummaryProvider.FREE_AI -> stringResource(Res.string.tweaks_ai_summary_provider_free)
         AiSummaryProvider.OLLAMA -> stringResource(Res.string.tweaks_ai_summary_provider_ollama)
@@ -60,6 +62,10 @@ fun AiSummarySectionContent(
     val providerLabel = aiSummaryProviderLabel(state.aiSummaryProvider)
     val providerEntries =
         persistentListOf<KomiMenuEntry>(
+            KomiMenuItem(
+                id = AiSummaryProvider.GOOGLE_TRANSLATE.name,
+                label = stringResource(Res.string.tweaks_ai_summary_provider_google_translate),
+            ),
             KomiMenuItem(
                 id = AiSummaryProvider.POLLINATIONS.name,
                 label = stringResource(Res.string.tweaks_ai_summary_provider_pollinations),
@@ -139,6 +145,7 @@ fun AiSummarySectionContent(
                     )
                 }
 
+                AiSummaryProvider.GOOGLE_TRANSLATE,
                 AiSummaryProvider.POLLINATIONS,
                 AiSummaryProvider.FREE_AI,
                 -> {

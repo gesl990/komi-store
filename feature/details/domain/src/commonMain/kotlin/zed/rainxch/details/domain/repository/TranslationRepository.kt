@@ -9,5 +9,10 @@ interface TranslationRepository {
         sourceLanguage: String = "auto",
     ): TranslationResult
 
+    suspend fun translateWithGoogle(
+        text: String,
+        targetLanguage: String,
+    ): TranslationResult
+
     fun getDeviceLanguageCode(): String
 }
