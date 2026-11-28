@@ -568,7 +568,7 @@ class HomeViewModel(
             )
         }
         viewModelScope.launch {
-            requestAiSummary(repo, settings, force = true, markLoading = false)
+            requestAiSummary(repo, settings, force = true, markLoading = false, priority = true)
         }
     }
 
@@ -577,6 +577,7 @@ class HomeViewModel(
         settings: AiSummarySettings,
         force: Boolean,
         markLoading: Boolean = true,
+        priority: Boolean = false,
     ) {
         val current = _state.value
         if (markLoading) {
@@ -601,6 +602,7 @@ class HomeViewModel(
                     repoTopics = repo.topics.orEmpty(),
                     repoDescription = repo.description,
                     settings = settings,
+                    priority = priority,
                 )
             }
 

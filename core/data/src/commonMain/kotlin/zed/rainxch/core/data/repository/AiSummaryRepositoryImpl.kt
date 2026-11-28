@@ -8,13 +8,16 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.content.TextContent
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
-import io.ktor.http.content.TextContent
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -48,6 +51,9 @@ class AiSummaryRepositoryImpl(
 ) : AiSummaryRepository {
     private val cacheCleanupMutex = Mutex()
     private var cacheCleanupDone = false
+    private val executionMutex = Mutex()
+    private val priorityMutex = Mutex()
+    private var pendingPriorityRequests = 0
     private val json = Json {
         ignoreUnknownKeys = true
         explicitNulls = false
@@ -81,22 +87,108 @@ class AiSummaryRepositoryImpl(
         repoTopics: List<String>,
         repoDescription: String?,
         settings: AiSummarySettings,
+        priority: Boolean,
+    ): Result<String> {
+        if (settings.provider == AiSummaryProvider.GOOGLE_TRANSLATE) {
+            return Result.failure(AiSummaryException.NotConfigured)
+        }
+        val prompt = buildPrompt(repoName, repoTopics, repoDescription, settings.language)
+        val systemPrompt = summarySystemPrompt(settings.language)
+
+        return withAiExecutionSlot(priority) {
+            try {
+                executeSummaryRequest(settings, systemPrompt, prompt)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AiSummaryException) {
+                Result.failure(e)
+            } catch (e: Exception) {
+                Result.failure(aiSummaryTransportException(e))
+            }
+        }
+    }
+
+    private suspend fun <T> withAiExecutionSlot(
+        priority: Boolean,
+        block: suspend () -> T,
+    ): T {
+        if (priority) {
+            priorityMutex.withLock { pendingPriorityRequests++ }
+        } else {
+            while (true) {
+                val hasPriority = priorityMutex.withLock { pendingPriorityRequests > 0 }
+                if (!hasPriority) break
+                delay(PRIORITY_POLL_DELAY_MS)
+            }
+        }
+
+        return try {
+            executionMutex.withLock {
+                try {
+                    block()
+                } finally {
+                    withContext(NonCancellable) {
+                        delay(REQUEST_INTERVAL_MS)
+                    }
+                }
+            }
+        } finally {
+            if (priority) {
+                priorityMutex.withLock { pendingPriorityRequests-- }
+            }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun executeSummaryRequest(
+        settings: AiSummarySettings,
+        systemPrompt: String,
+        prompt: String,
     ): Result<String> {
         val endpoint =
             resolveEndpoint(settings)
                 ?: return Result.failure(AiSummaryException.NotConfigured)
-        val prompt = buildPrompt(repoName, repoTopics, repoDescription, settings.language)
 
-        return try {
-            postAndReadCompletion(httpClient, json, endpoint, summarySystemPrompt(settings.language), prompt)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: AiSummaryException) {
-            Result.failure(e)
-        } catch (e: Exception) {
-            Result.failure(aiSummaryTransportException(e))
+        val firstResult = postAndReadCompletion(httpClient, json, endpoint, systemPrompt, prompt)
+        val firstError = firstResult.exceptionOrNull()
+        if (firstResult.isSuccess || firstError !is AiSummaryException.Http || !firstError.isRateOrCrowded()) {
+            return firstResult
         }
+
+        delay(RETRY_DELAY_MS)
+
+        val retryResult = postAndReadCompletion(httpClient, json, endpoint, systemPrompt, prompt)
+        if (retryResult.isSuccess) return retryResult
+
+        val retryError = retryResult.exceptionOrNull()
+        if (retryError !is AiSummaryException.Http || !retryError.isRateOrCrowded()) {
+            return retryResult
+        }
+
+        val fallbackEndpoint = resolveFallbackEndpoint(settings) ?: return retryResult
+        return postAndReadCompletion(httpClient, json, fallbackEndpoint, systemPrompt, prompt)
     }
+
+    private fun AiSummaryException.Http.isRateOrCrowded(): Boolean =
+        statusCode == HTTP_TOO_MANY_REQUESTS || statusCode == HTTP_SERVICE_UNAVAILABLE
+
+    private fun resolveFallbackEndpoint(settings: AiSummarySettings): Endpoint? =
+        when (settings.provider) {
+            AiSummaryProvider.POLLINATIONS -> {
+                Endpoint(
+                    url = POLLINATIONS_CHAT_URL,
+                    model = POLLINATIONS_BACKUP_MODEL,
+                )
+            }
+
+            AiSummaryProvider.FREE_AI,
+            AiSummaryProvider.CUSTOM,
+            AiSummaryProvider.OLLAMA,
+            AiSummaryProvider.GOOGLE_TRANSLATE,
+            -> {
+                null
+            }
+        }
 
     override suspend fun saveSummary(
         repoId: Long,
@@ -232,6 +324,11 @@ class AiSummaryRepositoryImpl(
         const val POLLINATIONS_BACKUP_MODEL = "openai-fast"
         const val OLLAMA_CHAT_URL = "http://127.0.0.1:11434/v1/chat/completions"
         const val OLLAMA_MODEL = "llama3.2"
+        const val REQUEST_INTERVAL_MS = 2_000L
+        const val RETRY_DELAY_MS = 4_000L
+        const val PRIORITY_POLL_DELAY_MS = 100L
+        const val HTTP_TOO_MANY_REQUESTS = 429
+        const val HTTP_SERVICE_UNAVAILABLE = 503
     }
 }
 

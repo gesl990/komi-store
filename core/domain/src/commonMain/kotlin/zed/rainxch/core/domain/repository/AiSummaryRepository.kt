@@ -16,6 +16,7 @@ interface AiSummaryRepository {
         repoTopics: List<String>,
         repoDescription: String?,
         settings: AiSummarySettings,
+        priority: Boolean = false,
     ): Result<String>
 
     suspend fun saveSummary(

@@ -508,7 +508,7 @@ class FeedViewModel(
             )
         }
         viewModelScope.launch {
-            requestAiSummary(repo, settings, force = true, markLoading = false)
+            requestAiSummary(repo, settings, force = true, markLoading = false, priority = true)
         }
     }
 
@@ -517,6 +517,7 @@ class FeedViewModel(
         settings: AiSummarySettings,
         force: Boolean,
         markLoading: Boolean = true,
+        priority: Boolean = false,
     ) {
         val current = _state.value
         if (markLoading) {
@@ -541,6 +542,7 @@ class FeedViewModel(
                     repoTopics = repo.topics.orEmpty(),
                     repoDescription = repo.description,
                     settings = settings,
+                    priority = priority,
                 )
             }
 
