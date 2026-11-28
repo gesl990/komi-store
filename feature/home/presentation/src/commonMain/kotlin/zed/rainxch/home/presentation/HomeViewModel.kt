@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -22,12 +23,16 @@ import zed.rainxch.core.domain.helpers.ShareManager
 import zed.rainxch.core.domain.isDesktop
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.account.github.GithubRepoSummary
+import zed.rainxch.core.domain.model.ai.AiSummaryException
+import zed.rainxch.core.domain.model.ai.AiSummaryProvider
+import zed.rainxch.core.domain.model.ai.AiSummarySettings
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.hasActualUpdate
 import zed.rainxch.core.domain.model.installation.isReallyInstalled
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
 import zed.rainxch.core.domain.model.repository.PaginatedDiscoveryRepositories
 import zed.rainxch.core.domain.model.system.Platform
+import zed.rainxch.core.domain.repository.AiSummaryRepository
 import zed.rainxch.core.domain.repository.BrowseFilterStore
 import zed.rainxch.core.domain.repository.FavouritesRepository
 import zed.rainxch.core.domain.repository.HiddenReposRepository
@@ -37,8 +42,16 @@ import zed.rainxch.core.domain.repository.StarredRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
 import zed.rainxch.core.domain.repository.UserSessionRepository
 import zed.rainxch.core.domain.use_cases.SyncInstalledAppsUseCase
+import zed.rainxch.details.domain.repository.TranslationRepository
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.failed_to_share_link
+import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_error_empty
+import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_error_http
+import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_error_no_description
+import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_error_status
+import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_error_transport
+import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_error_unknown
+import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_not_configured
 import zed.rainxch.githubstore.core.presentation.res.home_failed_to_load_repositories
 import zed.rainxch.githubstore.core.presentation.res.link_copied_to_clipboard
 import zed.rainxch.home.domain.repository.HomeRepository
@@ -46,6 +59,7 @@ import zed.rainxch.home.presentation.model.ChartTab
 import zed.rainxch.home.presentation.model.HomeRepoCardUi
 import zed.rainxch.home.presentation.model.toHomeRepoCardUi
 
+@Suppress("LongParameterList")
 class HomeViewModel(
     private val homeRepository: HomeRepository,
     private val installedAppsRepository: InstalledAppsRepository,
@@ -57,6 +71,8 @@ class HomeViewModel(
     private val hiddenReposRepository: HiddenReposRepository,
     private val userSessionRepository: UserSessionRepository,
     private val browseFilterStore: BrowseFilterStore,
+    private val aiSummaryRepository: AiSummaryRepository,
+    private val translationRepository: TranslationRepository,
     private val logger: KomiStoreLogger,
     private val shareManager: ShareManager,
 ) : ViewModel() {
@@ -83,6 +99,7 @@ class HomeViewModel(
     private var isHideSeenEnabled = false
     private var currentUserLogin: String? = null
     private var actionSheetRepoId: Long? = null
+    private var aiSummarySettings = AiSummarySettings()
 
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> =
@@ -100,6 +117,7 @@ class HomeViewModel(
                     observeBrowseFilter()
                     observeHideSeenEnabled()
                     observeRepoGridLayout()
+                    observeAiSummarySettings()
                     loadChart(ChartTab.Trending, isRefresh = false)
                     hasLoadedInitialData = true
                 }
@@ -218,6 +236,10 @@ class HomeViewModel(
                         logger.warn("Mark as unseen failed for ${action.repoId}: ${e.message}")
                     }
                 }
+            }
+
+            is HomeAction.OnGenerateAiSummary -> {
+                generateAiSummary(action.repo)
             }
 
             is HomeAction.OnRepoClick, HomeAction.OnSearchClick -> {}
@@ -357,6 +379,7 @@ class HomeViewModel(
                 actionSheetCard = sheetCard,
             )
         }
+        prefetchAiSummaries(visible.map { it.rawRepository })
     }
 
     private fun List<GithubRepoSummary>.filterVisible(): List<GithubRepoSummary> =
@@ -476,6 +499,202 @@ class HomeViewModel(
                 rebuild()
             }
         }
+    }
+
+    private fun observeAiSummarySettings() {
+        viewModelScope.launch {
+            combine(
+                tweaksRepository.getAiSummaryProvider(),
+                tweaksRepository.getAiSummaryBaseUrl(),
+                tweaksRepository.getAiSummaryApiKey(),
+                tweaksRepository.getAiSummaryModel(),
+                tweaksRepository.getAiSummaryLanguage(),
+            ) { provider, baseUrl, apiKey, model, language ->
+                AiSummarySettings(
+                    provider = provider,
+                    baseUrl = baseUrl,
+                    apiKey = apiKey,
+                    model = model,
+                    language = language.ifBlank { "zh-CN" },
+                )
+            }.collect { settings ->
+                val settingsChanged = settings != aiSummarySettings
+                aiSummarySettings = settings
+                _state.update { it.copy(aiSummarySettings = settings) }
+                if (settingsChanged) {
+                    _state.update { it.copy(aiSummaries = emptyMap(), aiSummaryErrors = emptyMap()) }
+                    prefetchAiSummaries(_state.value.repos.map { it.rawRepository })
+                }
+            }
+        }
+    }
+
+    private fun prefetchAiSummaries(repos: List<zed.rainxch.core.presentation.model.GithubRepoSummaryUi>) {
+        val settings = aiSummarySettings
+        if (!settings.isConfigured) return
+        repos.forEach { repo ->
+            val current = _state.value
+            if (repo.id in current.aiSummaries || repo.id in current.aiSummaryLoadingIds) return@forEach
+            viewModelScope.launch {
+                val cached =
+                    aiSummaryRepository.getCachedSummary(
+                        repo.id,
+                        settings.provider,
+                        settings.effectiveLanguage(),
+                    )
+                if (cached != null) {
+                    _state.update { it.copy(aiSummaries = it.aiSummaries + (repo.id to cached)) }
+                } else {
+                    requestAiSummary(repo, settings, force = false)
+                }
+            }
+        }
+    }
+
+    private fun generateAiSummary(repo: zed.rainxch.core.presentation.model.GithubRepoSummaryUi) {
+        val settings = aiSummarySettings
+        if (!settings.isConfigured) {
+            viewModelScope.launch {
+                val message = getString(Res.string.feed_ai_summary_not_configured)
+                _state.update { it.copy(aiSummaryErrors = it.aiSummaryErrors + (repo.id to message)) }
+            }
+            return
+        }
+        if (repo.id in _state.value.aiSummaryLoadingIds) return
+        _state.update {
+            it.copy(
+                aiSummaryLoadingIds = it.aiSummaryLoadingIds + repo.id,
+                aiSummaryErrors = it.aiSummaryErrors - repo.id,
+            )
+        }
+        viewModelScope.launch {
+            requestAiSummary(repo, settings, force = true, markLoading = false)
+        }
+    }
+
+    private suspend fun requestAiSummary(
+        repo: zed.rainxch.core.presentation.model.GithubRepoSummaryUi,
+        settings: AiSummarySettings,
+        force: Boolean,
+        markLoading: Boolean = true,
+    ) {
+        val current = _state.value
+        if (markLoading) {
+            if (repo.id in current.aiSummaryLoadingIds) return
+            _state.update {
+                it.copy(
+                    aiSummaryLoadingIds = it.aiSummaryLoadingIds + repo.id,
+                    aiSummaryErrors = it.aiSummaryErrors - repo.id,
+                )
+            }
+        }
+        if (!force && repo.id in current.aiSummaries) return
+
+        val summaryLanguage = settings.effectiveLanguage()
+        val result =
+            if (settings.provider == AiSummaryProvider.GOOGLE_TRANSLATE) {
+                translateDescription(repo.description, summaryLanguage)
+            } else {
+                aiSummaryRepository.generateSummary(
+                    repoId = repo.id,
+                    repoName = repo.fullName,
+                    repoTopics = repo.topics.orEmpty(),
+                    repoDescription = repo.description,
+                    settings = settings,
+                )
+            }
+
+        result.fold(
+            onSuccess = { summary ->
+                aiSummaryRepository.saveSummary(repo.id, settings.provider, summaryLanguage, summary)
+                _state.update {
+                    it.copy(
+                        aiSummaries = it.aiSummaries + (repo.id to summary),
+                        aiSummaryLoadingIds = it.aiSummaryLoadingIds - repo.id,
+                        aiSummaryErrors = it.aiSummaryErrors - repo.id,
+                    )
+                }
+            },
+            onFailure = { error ->
+                if (error is CancellationException) throw error
+                logger.warn("AI summary failed for ${repo.id}: ${error::class.simpleName}")
+                val message = aiSummaryErrorMessage(error)
+                _state.update {
+                    it.copy(
+                        aiSummaryLoadingIds = it.aiSummaryLoadingIds - repo.id,
+                        aiSummaryErrors = it.aiSummaryErrors + (repo.id to message),
+                    )
+                }
+            },
+        )
+    }
+
+    private fun AiSummarySettings.effectiveLanguage(): String =
+        if (provider == AiSummaryProvider.GOOGLE_TRANSLATE) "zh-CN" else language
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun translateDescription(
+        description: String?,
+        targetLanguage: String,
+    ): Result<String> {
+        val text = description?.trim().orEmpty()
+        if (text.isEmpty()) return Result.failure(AiSummaryException.MissingDescription)
+        return try {
+            val translated = translationRepository.translateWithGoogle(text, targetLanguage).translatedText.trim()
+            if (translated.isEmpty()) {
+                Result.failure(AiSummaryException.EmptyResponse)
+            } else {
+                Result.success(translated)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AiSummaryException) {
+            Result.failure(e)
+        } catch (e: Exception) {
+            Result.failure(
+                AiSummaryException.Transport(
+                    reason = aiSummaryReason(e),
+                ),
+            )
+        }
+    }
+
+    private suspend fun aiSummaryErrorMessage(error: Throwable): String =
+        when (val failure = error as? AiSummaryException) {
+            is AiSummaryException.Http -> {
+                val detail = failure.detail
+                if (detail.isNullOrBlank()) {
+                    getString(Res.string.feed_ai_summary_error_status, failure.statusCode)
+                } else {
+                    getString(Res.string.feed_ai_summary_error_http, failure.statusCode, detail)
+                }
+            }
+
+            is AiSummaryException.Transport -> {
+                getString(Res.string.feed_ai_summary_error_transport, failure.reason)
+            }
+
+            AiSummaryException.EmptyResponse -> {
+                getString(Res.string.feed_ai_summary_error_empty)
+            }
+
+            AiSummaryException.MissingDescription -> {
+                getString(Res.string.feed_ai_summary_error_no_description)
+            }
+
+            AiSummaryException.NotConfigured -> {
+                getString(Res.string.feed_ai_summary_not_configured)
+            }
+
+            null -> {
+                getString(Res.string.feed_ai_summary_error_unknown, aiSummaryReason(error))
+            }
+        }
+
+    private fun aiSummaryReason(error: Throwable): String {
+        val detail = error.message?.trim()?.take(80)?.takeIf { it.isNotBlank() }
+        val name = error::class.simpleName ?: "Exception"
+        return if (detail != null) "$name: $detail" else name
     }
 
     override fun onCleared() {

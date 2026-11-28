@@ -622,7 +622,12 @@ class FeedViewModel(
             }
 
             null -> {
-                getString(Res.string.feed_ai_summary_error_unknown, error::class.simpleName ?: "Exception")
+                val detail = error.message?.trim()?.take(80)?.takeIf { it.isNotBlank() }
+                if (detail != null) {
+                    getString(Res.string.feed_ai_summary_error_unknown, detail)
+                } else {
+                    getString(Res.string.feed_ai_summary_error_unknown, error::class.simpleName ?: "Exception")
+                }
             }
         }
 

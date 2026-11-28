@@ -1,7 +1,7 @@
 package zed.rainxch.core.data.repository
 
-import io.ktor.client.HttpClient
-import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -10,9 +10,12 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import io.ktor.http.content.TextContent
+import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -24,10 +27,12 @@ import zed.rainxch.core.data.cache.CacheManager
 import zed.rainxch.core.data.dto.ai.ChatCompletionRequest
 import zed.rainxch.core.data.dto.ai.ChatCompletionResponse
 import zed.rainxch.core.data.dto.ai.ChatMessageDto
+import zed.rainxch.core.data.network.createPlatformHttpClient
 import zed.rainxch.core.domain.model.ai.AiSummaryException
 import zed.rainxch.core.domain.model.ai.AiSummaryProvider
 import zed.rainxch.core.domain.model.ai.AiSummarySettings
 import zed.rainxch.core.domain.model.settings.AppLanguages
+import zed.rainxch.core.domain.model.settings.ProxyConfig
 import zed.rainxch.core.domain.repository.AiSummaryRepository
 
 private const val ERROR_DETAIL_LIMIT = 300
@@ -40,10 +45,25 @@ private data class Endpoint(
 
 class AiSummaryRepositoryImpl(
     private val cacheManager: CacheManager,
-    private val httpClient: HttpClient,
 ) : AiSummaryRepository {
     private val cacheCleanupMutex = Mutex()
     private var cacheCleanupDone = false
+    private val json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+    }
+    private val httpClient by lazy {
+        createPlatformHttpClient(ProxyConfig.System).config {
+            install(ContentNegotiation) {
+                json(json)
+            }
+            install(HttpTimeout) {
+                requestTimeoutMillis = 30_000
+                connectTimeoutMillis = 10_000
+                socketTimeoutMillis = 30_000
+            }
+        }
+    }
 
     override suspend fun getCachedSummary(
         repoId: Long,
@@ -68,13 +88,13 @@ class AiSummaryRepositoryImpl(
         val prompt = buildPrompt(repoName, repoTopics, repoDescription, settings.language)
 
         return try {
-            postAndReadCompletion(httpClient, endpoint, summarySystemPrompt(settings.language), prompt)
+            postAndReadCompletion(httpClient, json, endpoint, summarySystemPrompt(settings.language), prompt)
         } catch (e: CancellationException) {
             throw e
         } catch (e: AiSummaryException) {
             Result.failure(e)
         } catch (e: Exception) {
-            Result.failure(AiSummaryException.Transport(reason = e::class.simpleName ?: "Exception"))
+            Result.failure(aiSummaryTransportException(e))
         }
     }
 
@@ -216,7 +236,8 @@ class AiSummaryRepositoryImpl(
 }
 
 private suspend fun postAndReadCompletion(
-    client: HttpClient,
+    client: io.ktor.client.HttpClient,
+    json: Json,
     endpoint: Endpoint,
     systemPrompt: String,
     prompt: String,
@@ -231,18 +252,20 @@ private suspend fun postAndReadCompletion(
                 ),
             temperature = 0.3,
         )
+    val bodyText = json.encodeToString(ChatCompletionRequest.serializer(), request)
     val response =
         client.post(endpoint.url) {
             contentType(ContentType.Application.Json)
             if (endpoint.apiKey.isNotBlank()) {
                 header(HttpHeaders.Authorization, "Bearer ${endpoint.apiKey}")
             }
-            setBody(request)
+            setBody(TextContent(bodyText, ContentType.Application.Json))
         }
+    val responseText = response.bodyAsText()
     return if (!response.status.isSuccess()) {
         val detail =
             try {
-                errorMessageOf(response.bodyAsText())
+                errorMessageOf(json, responseText)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -255,7 +278,14 @@ private suspend fun postAndReadCompletion(
             ),
         )
     } else {
-        val body = response.body<ChatCompletionResponse>()
+        val body =
+            try {
+                json.decodeFromString(ChatCompletionResponse.serializer(), responseText)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return Result.failure(aiSummaryTransportException(e))
+            }
         val content =
             body.choices
                 .firstOrNull()
@@ -272,11 +302,22 @@ private suspend fun postAndReadCompletion(
     }
 }
 
-private fun errorMessageOf(body: String): String? {
+private fun aiSummaryTransportException(e: Exception): AiSummaryException.Transport {
+    val reason = e::class.simpleName ?: "Exception"
+    val detail = e.message?.trim()?.take(80)?.takeIf { it.isNotBlank() }
+    return AiSummaryException.Transport(
+        reason = if (detail != null) "$reason: $detail" else reason,
+    )
+}
+
+private fun errorMessageOf(
+    json: Json,
+    body: String,
+): String? {
     if (body.isBlank()) return null
     val detail =
         try {
-            val root = Json.parseToJsonElement(body)
+            val root = json.parseToJsonElement(body)
             if (root is JsonObject) {
                 val error = root["error"] as? JsonObject
                 error?.getString("message") ?: root.getString("message")

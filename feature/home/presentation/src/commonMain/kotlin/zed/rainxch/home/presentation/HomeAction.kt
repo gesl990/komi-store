@@ -50,4 +50,8 @@ sealed interface HomeAction {
     data class OnMarkAsUnseen(
         val repoId: Long,
     ) : HomeAction
+
+    data class OnGenerateAiSummary(
+        val repo: GithubRepoSummaryUi,
+    ) : HomeAction
 }

@@ -260,21 +260,7 @@ val coreModule =
         single<AiSummaryRepository> {
             AiSummaryRepositoryImpl(
                 cacheManager = get(),
-                httpClient = get(qualifier = named("ai_summary")),
             )
-        }
-
-        single<HttpClient>(qualifier = named("ai_summary")) {
-            createPlatformHttpClient(ProxyConfig.System).config {
-                install(HttpTimeout) {
-                    requestTimeoutMillis = 30_000
-                    connectTimeoutMillis = 10_000
-                    socketTimeoutMillis = 30_000
-                }
-                defaultRequest {
-                    header(HttpHeaders.UserAgent, "GithubStore/1.0 (KMP)")
-                }
-            }
         }
 
         single<CacheManager> {

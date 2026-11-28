@@ -147,6 +147,10 @@ private fun HomeScreen(
                     rank = if (state.selectedChart == ChartTab.Popular) index + 1 else 1,
                     feed = state.selectedChart.toFeed(),
                     compact = state.isGridLayout,
+                    aiSummary = state.aiSummaries[card.id],
+                    aiSummaryLoading = card.id in state.aiSummaryLoadingIds,
+                    aiSummaryError = state.aiSummaryErrors[card.id],
+                    onGenerateAiSummary = { onAction(HomeAction.OnGenerateAiSummary(card.rawRepository)) },
                     modifier = Modifier.fillMaxWidth().animateItem(),
                 )
             }
