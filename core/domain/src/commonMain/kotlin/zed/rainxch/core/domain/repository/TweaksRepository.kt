@@ -1,6 +1,7 @@
 package zed.rainxch.core.domain.repository
 
 import kotlinx.coroutines.flow.Flow
+import zed.rainxch.core.domain.model.ai.AiSummaryProvider
 import zed.rainxch.core.domain.model.announcement.AnnouncementCategory
 import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppPersonality
@@ -124,6 +125,10 @@ interface TweaksRepository {
     fun getMicrosoftTranslatorRegion(): Flow<String>
 
     suspend fun setMicrosoftTranslatorRegion(region: String)
+
+    fun getAiSummaryProvider(): Flow<AiSummaryProvider>
+
+    suspend fun setAiSummaryProvider(provider: AiSummaryProvider)
 
     fun getAiSummaryBaseUrl(): Flow<String>
 

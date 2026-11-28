@@ -672,6 +672,17 @@ private fun zed.rainxch.core.presentation.components.buttons.SegmentContent(item
     - textRole: STABLE (class with no mutable properties)
 
 @Composable
+internal fun zed.rainxch.core.presentation.components.cards.AiSummaryPanel(summary: kotlin.String?, loading: kotlin.Boolean, error: kotlin.String?, onGenerate: kotlin.Function0<kotlin.Unit>?, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - summary: STABLE (class with no mutable properties)
+    - loading: STABLE (primitive type)
+    - error: STABLE (class with no mutable properties)
+    - onGenerate: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
 private fun zed.rainxch.core.presentation.components.cards.BurstBadge(text: kotlin.String, colors: zed.rainxch.core.presentation.personality.model.PersonalityColors): kotlin.Unit
   skippable: true
   restartable: true
@@ -720,7 +731,7 @@ private fun zed.rainxch.core.presentation.components.cards.Diamond(color: androi
     - color: STABLE (marked @Stable or @Immutable)
 
 @Composable
-public fun zed.rainxch.core.presentation.components.cards.DiscoveryRepoCard(discoveryRepositoryUi: zed.rainxch.core.presentation.model.DiscoveryRepositoryUi, onClick: kotlin.Function0<kotlin.Unit>, onShareClick: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier, onHideClick: kotlin.Function0<kotlin.Unit>?, onToggleSeen: kotlin.Function0<kotlin.Unit>?, onLongPress: kotlin.Function0<kotlin.Unit>?, compact: kotlin.Boolean, feed: zed.rainxch.core.presentation.components.cards.KomiRepoCardFeed, rank: kotlin.Int, index: kotlin.Int): kotlin.Unit
+public fun zed.rainxch.core.presentation.components.cards.DiscoveryRepoCard(discoveryRepositoryUi: zed.rainxch.core.presentation.model.DiscoveryRepositoryUi, onClick: kotlin.Function0<kotlin.Unit>, onShareClick: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier, onHideClick: kotlin.Function0<kotlin.Unit>?, onToggleSeen: kotlin.Function0<kotlin.Unit>?, onLongPress: kotlin.Function0<kotlin.Unit>?, compact: kotlin.Boolean, feed: zed.rainxch.core.presentation.components.cards.KomiRepoCardFeed, rank: kotlin.Int, index: kotlin.Int, aiSummary: kotlin.String?, aiSummaryLoading: kotlin.Boolean, aiSummaryError: kotlin.String?, onGenerateAiSummary: kotlin.Function0<kotlin.Unit>?): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -735,9 +746,13 @@ public fun zed.rainxch.core.presentation.components.cards.DiscoveryRepoCard(disc
     - feed: STABLE (class with no mutable properties)
     - rank: STABLE (primitive type)
     - index: STABLE (primitive type)
+    - aiSummary: STABLE (class with no mutable properties)
+    - aiSummaryLoading: STABLE (primitive type)
+    - aiSummaryError: STABLE (class with no mutable properties)
+    - onGenerateAiSummary: STABLE (function type)
 
 @Composable
-public fun zed.rainxch.core.presentation.components.cards.KomiRepoCard(name: kotlin.String, owner: kotlin.String, language: kotlin.String, description: kotlin.String, platforms: kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.domain.model.repository.DiscoveryPlatform>, stars: kotlin.Int, downloads: kotlin.Int, releasedAgoDays: kotlin.Int, onOpen: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier, onLongPress: kotlin.Function0<kotlin.Unit>?, monogram: kotlin.String?, imageUrl: kotlin.String?, feed: zed.rainxch.core.presentation.components.cards.KomiRepoCardFeed, rank: kotlin.Int, version: kotlin.String?, dailyStars: kotlin.Int, compact: kotlin.Boolean, index: kotlin.Int, tilt: kotlin.Boolean, releasedAt: kotlin.String?, ratingAverage: kotlin.Double?, ratingCount: kotlin.Int): kotlin.Unit
+public fun zed.rainxch.core.presentation.components.cards.KomiRepoCard(name: kotlin.String, owner: kotlin.String, language: kotlin.String, description: kotlin.String, platforms: kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.domain.model.repository.DiscoveryPlatform>, stars: kotlin.Int, downloads: kotlin.Int, releasedAgoDays: kotlin.Int, onOpen: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier, onLongPress: kotlin.Function0<kotlin.Unit>?, monogram: kotlin.String?, imageUrl: kotlin.String?, feed: zed.rainxch.core.presentation.components.cards.KomiRepoCardFeed, rank: kotlin.Int, version: kotlin.String?, dailyStars: kotlin.Int, compact: kotlin.Boolean, index: kotlin.Int, tilt: kotlin.Boolean, releasedAt: kotlin.String?, ratingAverage: kotlin.Double?, ratingCount: kotlin.Int, aiSummary: kotlin.String?, aiSummaryLoading: kotlin.Boolean, aiSummaryError: kotlin.String?, onGenerateAiSummary: kotlin.Function0<kotlin.Unit>?): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -764,6 +779,10 @@ public fun zed.rainxch.core.presentation.components.cards.KomiRepoCard(name: kot
     - releasedAt: STABLE (class with no mutable properties)
     - ratingAverage: STABLE (class with no mutable properties)
     - ratingCount: STABLE (primitive type)
+    - aiSummary: STABLE (class with no mutable properties)
+    - aiSummaryLoading: STABLE (primitive type)
+    - aiSummaryError: STABLE (class with no mutable properties)
+    - onGenerateAiSummary: STABLE (function type)
 
 @Composable
 private fun zed.rainxch.core.presentation.components.cards.MonogramText(monogram: kotlin.String, color: androidx.compose.ui.graphics.Color, fontSize: androidx.compose.ui.unit.TextUnit): kotlin.Unit
@@ -806,6 +825,33 @@ private fun zed.rainxch.core.presentation.components.cards.RepoActionRow(label: 
     - icon: STABLE (marked @Stable or @Immutable)
     - onClick: STABLE (function type)
     - tint: STABLE (marked @Stable or @Immutable)
+
+@Composable
+private fun zed.rainxch.core.presentation.components.cards.RepoCardMainContent(name: kotlin.String, owner: kotlin.String, language: kotlin.String, description: kotlin.String, platforms: kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.domain.model.repository.DiscoveryPlatform>, stars: kotlin.Int, downloads: kotlin.Int, releasedAgoDays: kotlin.Int, monogram: kotlin.String?, imageUrl: kotlin.String?, feed: zed.rainxch.core.presentation.components.cards.KomiRepoCardFeed, rank: kotlin.Int, version: kotlin.String?, dailyStars: kotlin.Int, compact: kotlin.Boolean, releasedAt: kotlin.String?, ratingAverage: kotlin.Double?, ratingCount: kotlin.Int, colors: zed.rainxch.core.presentation.personality.model.PersonalityColors, gap: androidx.compose.ui.unit.Dp, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - name: STABLE (String is immutable)
+    - owner: STABLE (String is immutable)
+    - language: STABLE (String is immutable)
+    - description: STABLE (String is immutable)
+    - platforms: STABLE (known stable type)
+    - stars: STABLE (primitive type)
+    - downloads: STABLE (primitive type)
+    - releasedAgoDays: STABLE (primitive type)
+    - monogram: STABLE (class with no mutable properties)
+    - imageUrl: STABLE (class with no mutable properties)
+    - feed: STABLE (class with no mutable properties)
+    - rank: STABLE (primitive type)
+    - version: STABLE (class with no mutable properties)
+    - dailyStars: STABLE (primitive type)
+    - compact: STABLE (primitive type)
+    - releasedAt: STABLE (class with no mutable properties)
+    - ratingAverage: STABLE (class with no mutable properties)
+    - ratingCount: STABLE (primitive type)
+    - colors: STABLE (marked @Stable or @Immutable)
+    - gap: STABLE (marked @Stable or @Immutable)
+    - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable
 private fun zed.rainxch.core.presentation.components.cards.Stat(icon: androidx.compose.ui.graphics.vector.ImageVector, value: kotlin.String, colors: zed.rainxch.core.presentation.personality.model.PersonalityColors, hero: kotlin.Boolean): kotlin.Unit

@@ -43,6 +43,7 @@ import zed.rainxch.core.data.network.ProxyManager
 import zed.rainxch.core.data.network.ProxyTesterImpl
 import zed.rainxch.core.data.network.TranslationClientProvider
 import zed.rainxch.core.data.network.createPlatformHttpClient
+import zed.rainxch.core.data.repository.AiSummaryRepositoryImpl
 import zed.rainxch.core.data.repository.AnnouncementsCacheStoreImpl
 import zed.rainxch.core.data.repository.AnnouncementsRepositoryImpl
 import zed.rainxch.core.data.repository.BrowseFilterStoreImpl
@@ -69,6 +70,7 @@ import zed.rainxch.core.domain.model.settings.ProxyScope
 import zed.rainxch.core.domain.model.system.Platform
 import zed.rainxch.core.domain.network.MirrorLatencyProbe
 import zed.rainxch.core.domain.network.ProxyTester
+import zed.rainxch.core.domain.repository.AiSummaryRepository
 import zed.rainxch.core.domain.repository.AnnouncementsCacheStore
 import zed.rainxch.core.domain.repository.AnnouncementsRepository
 import zed.rainxch.core.domain.repository.BrowseFilterStore
@@ -82,8 +84,6 @@ import zed.rainxch.core.domain.repository.MirrorRepository
 import zed.rainxch.core.domain.repository.ProxyRepository
 import zed.rainxch.core.domain.repository.RateLimitRepository
 import zed.rainxch.core.domain.repository.ReviewsRepository
-import zed.rainxch.core.domain.repository.AiSummaryRepository
-import zed.rainxch.core.data.repository.AiSummaryRepositoryImpl
 import zed.rainxch.core.domain.repository.SeenReposRepository
 import zed.rainxch.core.domain.repository.StarredRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
@@ -167,7 +167,7 @@ val coreModule =
         single<TweaksRepository> {
             TweaksRepositoryImpl(
                 ksafe = get(qualifier = named("prefs")),
-                legacyDataStore = get(),
+                dataStore = get(),
             )
         }
 
@@ -260,7 +260,21 @@ val coreModule =
         single<AiSummaryRepository> {
             AiSummaryRepositoryImpl(
                 cacheManager = get(),
+                httpClient = get(qualifier = named("ai_summary")),
             )
+        }
+
+        single<HttpClient>(qualifier = named("ai_summary")) {
+            createPlatformHttpClient(ProxyConfig.System).config {
+                install(HttpTimeout) {
+                    requestTimeoutMillis = 30_000
+                    connectTimeoutMillis = 10_000
+                    socketTimeoutMillis = 30_000
+                }
+                defaultRequest {
+                    header(HttpHeaders.UserAgent, "GithubStore/1.0 (KMP)")
+                }
+            }
         }
 
         single<CacheManager> {

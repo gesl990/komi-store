@@ -1,5 +1,6 @@
 package zed.rainxch.tweaks.presentation
 
+import zed.rainxch.core.domain.model.ai.AiSummaryProvider
 import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.AppTheme
@@ -325,13 +326,25 @@ sealed interface TweaksAction {
 
     data object OnShareDiagnosticLogs : TweaksAction
 
-    data class OnAiSummaryBaseUrlChanged(val value: String) : TweaksAction
+    data class OnAiSummaryProviderSelected(
+        val provider: AiSummaryProvider,
+    ) : TweaksAction
 
-    data class OnAiSummaryApiKeyChanged(val value: String) : TweaksAction
+    data class OnAiSummaryBaseUrlChanged(
+        val value: String,
+    ) : TweaksAction
 
-    data class OnAiSummaryModelChanged(val value: String) : TweaksAction
+    data class OnAiSummaryApiKeyChanged(
+        val value: String,
+    ) : TweaksAction
 
-    data class OnAiSummaryLanguageChanged(val value: String) : TweaksAction
+    data class OnAiSummaryModelChanged(
+        val value: String,
+    ) : TweaksAction
+
+    data class OnAiSummaryLanguageChanged(
+        val value: String,
+    ) : TweaksAction
 
     data object OnAiSummaryApiKeyVisibilityToggle : TweaksAction
 

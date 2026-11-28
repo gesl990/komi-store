@@ -3,17 +3,20 @@ package zed.rainxch.core.data.repository
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import eu.anifantakis.lib.ksafe.KSafe
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -25,6 +28,7 @@ import zed.rainxch.core.data.secure.safeDelete
 import zed.rainxch.core.data.secure.safeGet
 import zed.rainxch.core.data.secure.safeGetFlow
 import zed.rainxch.core.data.secure.safePut
+import zed.rainxch.core.domain.model.ai.AiSummaryProvider
 import zed.rainxch.core.domain.model.announcement.AnnouncementCategory
 import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppPersonality
@@ -41,7 +45,7 @@ import zed.rainxch.core.domain.repository.TweaksRepository
 
 class TweaksRepositoryImpl(
     private val ksafe: KSafe,
-    private val legacyDataStore: DataStore<Preferences>,
+    private val dataStore: DataStore<Preferences>,
 ) : TweaksRepository {
     private val migrationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val migrationDeferred = CompletableDeferred<Unit>()
@@ -49,16 +53,60 @@ class TweaksRepositoryImpl(
 
     init {
         migrationScope.launch {
-            runCatching {
+            try {
+                migrateAiSummarySettingsToDataStore()
                 migrateDataStoreToKSafe(
-                    legacy = legacyDataStore,
+                    legacy = dataStore,
                     ksafe = ksafe,
                     markerKey = MIGRATION_MARKER,
                     entries = legacyEntries(),
                 )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Startup continues with defaults when a legacy preference cannot be read.
+            } finally {
+                migrationDeferred.complete(Unit)
             }
-            migrationDeferred.complete(Unit)
         }
+    }
+
+    private suspend fun migrateAiSummarySettingsToDataStore() {
+        val snapshot = dataStore.data.first()
+        if (snapshot[P_AI_SUMMARY_MIGRATED] == true) return
+
+        val baseUrl = ksafe.safeGet(K_AI_SUMMARY_BASE_URL, "")
+        val apiKey = ksafe.safeGet(K_AI_SUMMARY_API_KEY, "")
+        val model = ksafe.safeGet(K_AI_SUMMARY_MODEL, "")
+        val language = ksafe.safeGet(K_AI_SUMMARY_LANGUAGE, DEFAULT_AI_SUMMARY_LANGUAGE)
+        val provider =
+            if (baseUrl.isNotBlank() && apiKey.isNotBlank() && model.isNotBlank()) {
+                AiSummaryProvider.CUSTOM
+            } else {
+                AiSummaryProvider.POLLINATIONS
+            }
+
+        dataStore.edit { prefs ->
+            if (prefs[P_AI_SUMMARY_PROVIDER] == null) prefs[P_AI_SUMMARY_PROVIDER] = provider.name
+            if (prefs[P_AI_SUMMARY_BASE_URL] == null && baseUrl.isNotBlank()) {
+                prefs[P_AI_SUMMARY_BASE_URL] = baseUrl
+            }
+            if (prefs[P_AI_SUMMARY_API_KEY] == null && apiKey.isNotBlank()) {
+                prefs[P_AI_SUMMARY_API_KEY] = apiKey
+            }
+            if (prefs[P_AI_SUMMARY_MODEL] == null && model.isNotBlank()) {
+                prefs[P_AI_SUMMARY_MODEL] = model
+            }
+            if (prefs[P_AI_SUMMARY_LANGUAGE] == null) {
+                prefs[P_AI_SUMMARY_LANGUAGE] = language.ifBlank { DEFAULT_AI_SUMMARY_LANGUAGE }
+            }
+            prefs[P_AI_SUMMARY_MIGRATED] = true
+        }
+
+        ksafe.safeDelete(K_AI_SUMMARY_BASE_URL)
+        ksafe.safeDelete(K_AI_SUMMARY_API_KEY)
+        ksafe.safeDelete(K_AI_SUMMARY_MODEL)
+        ksafe.safeDelete(K_AI_SUMMARY_LANGUAGE)
     }
 
     private inline fun <reified T> gatedGetFlow(
@@ -328,36 +376,48 @@ class TweaksRepositoryImpl(
         if (trimmed.isEmpty()) ksafe.safeDelete(K_MS_REGION) else ksafe.safePut(K_MS_REGION, trimmed)
     }
 
-    override fun getAiSummaryBaseUrl(): Flow<String> = gatedGetFlow(K_AI_SUMMARY_BASE_URL, "")
+    override fun getAiSummaryProvider(): Flow<AiSummaryProvider> =
+        dataStore.data.map { prefs ->
+            AiSummaryProvider.fromName(prefs[P_AI_SUMMARY_PROVIDER])
+        }
+
+    override suspend fun setAiSummaryProvider(provider: AiSummaryProvider) {
+        dataStore.edit { prefs -> prefs[P_AI_SUMMARY_PROVIDER] = provider.name }
+    }
+
+    override fun getAiSummaryBaseUrl(): Flow<String> = dataStore.data.map { prefs -> prefs[P_AI_SUMMARY_BASE_URL].orEmpty() }
 
     override suspend fun setAiSummaryBaseUrl(url: String) {
-        migrationDeferred.await()
         val trimmed = url.trim().trimEnd('/')
-        if (trimmed.isEmpty()) ksafe.safeDelete(K_AI_SUMMARY_BASE_URL) else ksafe.safePut(K_AI_SUMMARY_BASE_URL, trimmed)
+        dataStore.edit { prefs ->
+            if (trimmed.isEmpty()) prefs.remove(P_AI_SUMMARY_BASE_URL) else prefs[P_AI_SUMMARY_BASE_URL] = trimmed
+        }
     }
 
-    override fun getAiSummaryApiKey(): Flow<String> = gatedGetFlow(K_AI_SUMMARY_API_KEY, "")
+    override fun getAiSummaryApiKey(): Flow<String> = dataStore.data.map { prefs -> prefs[P_AI_SUMMARY_API_KEY].orEmpty() }
 
     override suspend fun setAiSummaryApiKey(apiKey: String) {
-        migrationDeferred.await()
         val trimmed = apiKey.trim()
-        if (trimmed.isEmpty()) ksafe.safeDelete(K_AI_SUMMARY_API_KEY) else ksafe.safePut(K_AI_SUMMARY_API_KEY, trimmed)
+        dataStore.edit { prefs ->
+            if (trimmed.isEmpty()) prefs.remove(P_AI_SUMMARY_API_KEY) else prefs[P_AI_SUMMARY_API_KEY] = trimmed
+        }
     }
 
-    override fun getAiSummaryModel(): Flow<String> = gatedGetFlow(K_AI_SUMMARY_MODEL, "")
+    override fun getAiSummaryModel(): Flow<String> = dataStore.data.map { prefs -> prefs[P_AI_SUMMARY_MODEL].orEmpty() }
 
     override suspend fun setAiSummaryModel(model: String) {
-        migrationDeferred.await()
         val trimmed = model.trim()
-        if (trimmed.isEmpty()) ksafe.safeDelete(K_AI_SUMMARY_MODEL) else ksafe.safePut(K_AI_SUMMARY_MODEL, trimmed)
+        dataStore.edit { prefs ->
+            if (trimmed.isEmpty()) prefs.remove(P_AI_SUMMARY_MODEL) else prefs[P_AI_SUMMARY_MODEL] = trimmed
+        }
     }
 
-    override fun getAiSummaryLanguage(): Flow<String> = gatedGetFlow(K_AI_SUMMARY_LANGUAGE, DEFAULT_AI_SUMMARY_LANGUAGE)
+    override fun getAiSummaryLanguage(): Flow<String> =
+        dataStore.data.map { prefs -> prefs[P_AI_SUMMARY_LANGUAGE] ?: DEFAULT_AI_SUMMARY_LANGUAGE }
 
     override suspend fun setAiSummaryLanguage(language: String) {
-        migrationDeferred.await()
         val trimmed = language.trim().ifEmpty { DEFAULT_AI_SUMMARY_LANGUAGE }
-        ksafe.safePut(K_AI_SUMMARY_LANGUAGE, trimmed)
+        dataStore.edit { prefs -> prefs[P_AI_SUMMARY_LANGUAGE] = trimmed }
     }
 
     override fun getAppLanguage(): Flow<String?> =
@@ -657,6 +717,12 @@ class TweaksRepositoryImpl(
         private const val K_AI_SUMMARY_API_KEY = "ai_summary_api_key"
         private const val K_AI_SUMMARY_MODEL = "ai_summary_model"
         private const val K_AI_SUMMARY_LANGUAGE = "ai_summary_language"
+        private val P_AI_SUMMARY_MIGRATED = booleanPreferencesKey("ai_summary_migrated_from_ksafe")
+        private val P_AI_SUMMARY_PROVIDER = stringPreferencesKey("ai_summary_provider")
+        private val P_AI_SUMMARY_BASE_URL = stringPreferencesKey("ai_summary_base_url")
+        private val P_AI_SUMMARY_API_KEY = stringPreferencesKey("ai_summary_api_key")
+        private val P_AI_SUMMARY_MODEL = stringPreferencesKey("ai_summary_model")
+        private val P_AI_SUMMARY_LANGUAGE = stringPreferencesKey("ai_summary_language")
         private const val DEFAULT_AI_SUMMARY_LANGUAGE = "zh-CN"
     }
 }

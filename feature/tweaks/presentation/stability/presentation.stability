@@ -251,6 +251,15 @@ private fun zed.rainxch.tweaks.presentation.components.sections.ActionButton(lab
     - onClick: STABLE (function type)
 
 @Composable
+public fun zed.rainxch.tweaks.presentation.components.sections.AiSummarySectionContent(state: zed.rainxch.tweaks.presentation.TweaksState, onAction: kotlin.Function1<zed.rainxch.tweaks.presentation.TweaksAction, kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: UNSTABLE (has mutable properties or unstable members)
+    - onAction: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
 private fun zed.rainxch.tweaks.presentation.components.sections.AttributionRadioRow(title: kotlin.String, selected: kotlin.Boolean, onClick: kotlin.Function0<kotlin.Unit>, subtitle: kotlin.String?, last: kotlin.Boolean): kotlin.Unit
   skippable: true
   restartable: true
@@ -451,6 +460,13 @@ private fun zed.rainxch.tweaks.presentation.components.sections.YoudaoCredential
   params:
     - state: UNSTABLE (has mutable properties or unstable members)
     - onAction: STABLE (function type)
+
+@Composable
+private fun zed.rainxch.tweaks.presentation.components.sections.aiSummaryProviderLabel(provider: zed.rainxch.core.domain.model.ai.AiSummaryProvider): kotlin.String
+  skippable: false
+  restartable: false
+  params:
+    - provider: STABLE (class with no mutable properties)
 
 @Composable
 public fun zed.rainxch.tweaks.presentation.components.sections.appSection(onOpenFeedback: kotlin.Function0<kotlin.Unit>, showHead: kotlin.Boolean): kotlin.Unit

@@ -120,6 +120,7 @@ class TweaksViewModel(
                     loadTranslationSettings()
                     loadAppLanguage()
                     loadAutoTranslate()
+                    loadAiSummarySettings()
 
                     observeShizukuStatus()
                     observeDhizukuStatus()
@@ -586,6 +587,11 @@ class TweaksViewModel(
     }
 
     private fun loadAiSummarySettings() {
+        viewModelScope.launch {
+            tweaksRepository.getAiSummaryProvider().collect { provider ->
+                _state.update { it.copy(aiSummaryProvider = provider) }
+            }
+        }
         viewModelScope.launch {
             tweaksRepository.getAiSummaryBaseUrl().collect { value ->
                 _state.update { it.copy(aiSummaryBaseUrl = value) }
@@ -1611,6 +1617,10 @@ class TweaksViewModel(
                 viewModelScope.launch { shareDiagnostics() }
             }
 
+            is TweaksAction.OnAiSummaryProviderSelected -> {
+                _state.update { it.copy(aiSummaryProvider = action.provider) }
+            }
+
             is TweaksAction.OnAiSummaryBaseUrlChanged -> {
                 _state.update { it.copy(aiSummaryBaseUrl = action.value) }
             }
@@ -1634,6 +1644,7 @@ class TweaksViewModel(
             TweaksAction.OnAiSummarySave -> {
                 val current = _state.value
                 viewModelScope.launch {
+                    tweaksRepository.setAiSummaryProvider(current.aiSummaryProvider)
                     tweaksRepository.setAiSummaryBaseUrl(current.aiSummaryBaseUrl)
                     tweaksRepository.setAiSummaryApiKey(current.aiSummaryApiKey)
                     tweaksRepository.setAiSummaryModel(current.aiSummaryModel)

@@ -67,6 +67,9 @@ import kotlin.time.Duration.Companion.milliseconds
 private const val PRIVACY_POLICY_URL = "https://komistore.app/privacy-policy"
 
 fun main(args: Array<String>) {
+    // Unsigned macOS builds must not touch the OS keychain during startup.
+    System.setProperty("ksafe.jvm.keyVault", "software")
+
     installMacosSystemAppearance()
     CrashReporter.install()
 

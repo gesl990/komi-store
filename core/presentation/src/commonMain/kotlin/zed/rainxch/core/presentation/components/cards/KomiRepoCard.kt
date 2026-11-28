@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -34,48 +37,30 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentListOf
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
 import zed.rainxch.core.presentation.components.GitHubStoreImage
 import zed.rainxch.core.presentation.components.chips.KomiChip
 import zed.rainxch.core.presentation.components.chips.KomiChipKind
 import zed.rainxch.core.presentation.components.chips.KomiChipSize
-import org.jetbrains.compose.resources.stringResource
-import zed.rainxch.core.presentation.components.buttons.KomiButton
-import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
-import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
-import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
+import zed.rainxch.core.presentation.components.dividers.KomiVerticalDivider
 import zed.rainxch.core.presentation.components.reviews.CompactRating
 import zed.rainxch.core.presentation.components.surfaces.KomiScreentone
 import zed.rainxch.core.presentation.components.surfaces.KomiSurface
 import zed.rainxch.core.presentation.components.surfaces.KomiSurfaceElevation
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
-import zed.rainxch.githubstore.core.presentation.res.Res
-import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_error
-import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_loading
-import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_not_configured
-import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_retry
-import zed.rainxch.githubstore.core.presentation.res.feed_ai_summary_title
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.ClassicPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
-import zed.rainxch.core.presentation.personality.classicPersonality
-import zed.rainxch.core.presentation.personality.manga.MangaAccent
-import zed.rainxch.core.presentation.personality.manga.MangaPaper
 import zed.rainxch.core.presentation.personality.manga.decoration.StarburstShape
 import zed.rainxch.core.presentation.personality.manga.decoration.halftoneOverlay
 import zed.rainxch.core.presentation.personality.manga.decoration.screentoneFill
-import zed.rainxch.core.presentation.personality.mangaPersonality
 import zed.rainxch.core.presentation.personality.model.PersonalityColors
-import zed.rainxch.core.presentation.personality.utils.PersonalityPreview
-import zed.rainxch.core.presentation.spacing.Spacing
 import zed.rainxch.core.presentation.utils.formatReleasedAgo
 import zed.rainxch.core.presentation.utils.toIcon
 import zed.rainxch.core.presentation.utils.toLabel
@@ -155,7 +140,10 @@ fun KomiRepoCard(
             )
         } else {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
@@ -180,14 +168,18 @@ fun KomiRepoCard(
                     ratingCount = ratingCount,
                     colors = colors,
                     gap = gap,
-                    modifier = Modifier.weight(2f),
+                    modifier = Modifier.weight(0.65f),
+                )
+                KomiVerticalDivider(
+                    modifier = Modifier.fillMaxHeight(),
+                    thickness = 1.dp,
                 )
                 AiSummaryPanel(
                     summary = aiSummary,
                     loading = aiSummaryLoading,
                     error = aiSummaryError,
                     onGenerate = onGenerateAiSummary,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(0.35f),
                 )
             }
         }
@@ -530,83 +522,6 @@ private fun shorten(
     }
 }
 
-@Composable
-private fun PreviewCards() {
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xl)) {
-        KomiRepoCard(
-            name = "immich",
-            owner = "immich-app",
-            language = "TypeScript",
-            description = "High-performance self-hosted photo and video management. Back up and browse your library from any device.",
-            platforms = persistentListOf(DiscoveryPlatform.Android),
-            stars = 102900,
-            downloads = 4946278,
-            releasedAgoDays = 4,
-            feed = KomiRepoCardFeed.Popular,
-            rank = 1,
-            dailyStars = 1820,
-            onOpen = {},
-        )
-        KomiRepoCard(
-            name = "localsend",
-            owner = "localsend",
-            language = "Dart",
-            description = "Open-source AirDrop alternative — share files to nearby devices over your local network.",
-            platforms =
-                persistentListOf(
-                    DiscoveryPlatform.Android,
-                    DiscoveryPlatform.Windows,
-                    DiscoveryPlatform.Macos,
-                    DiscoveryPlatform.Linux,
-                ),
-            stars = 62100,
-            downloads = 8330000,
-            releasedAgoDays = 5,
-            feed = KomiRepoCardFeed.Trending,
-            dailyStars = 980,
-            version = "1.17.0",
-            onOpen = {},
-        )
-        KomiRepoCard(
-            name = "jellyfin",
-            owner = "jellyfin",
-            language = "C#",
-            description = "The free software media system that puts you in control of streaming your media.",
-            platforms = persistentListOf(DiscoveryPlatform.Android, DiscoveryPlatform.Linux),
-            stars = 38400,
-            downloads = 12040000,
-            releasedAgoDays = 3,
-            feed = KomiRepoCardFeed.Release,
-            version = "10.9.11",
-            onOpen = {},
-        )
-    }
-}
-
-@Preview
-@Composable
-private fun KomiRepoCardMangaPreview() {
-    PersonalityPreview(mangaPersonality()) { PreviewCards() }
-}
-
-@Preview
-@Composable
-private fun KomiRepoCardMangaNightPreview() {
-    PersonalityPreview(
-        mangaPersonality(
-            paper = MangaPaper.NIGHT,
-            accent = MangaAccent.SUN,
-        ),
-    ) { PreviewCards() }
-}
-
-@Preview
-@Composable
-private fun KomiRepoCardClassicPreview() {
-    PersonalityPreview(classicPersonality()) { PreviewCards() }
-}
-
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RepoCardMainContent(
@@ -808,80 +723,6 @@ private fun RepoCardMainContent(
                     tint = colors.onSurface,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun AiSummaryPanel(
-    summary: String?,
-    loading: Boolean,
-    error: String?,
-    onGenerate: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalPersonality.current.colors
-    Column(
-        modifier =
-            modifier
-                .border(1.dp, colors.divider, RoundedCornerShape(12.dp))
-                .background(colors.surfaceVariant.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        KomiText(
-            text = stringResource(Res.string.feed_ai_summary_title),
-            role = KomiTextRole.LabelSmall,
-            color = colors.onSurfaceVariant,
-        )
-        when {
-            loading -> {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    KomiCircularProgress(modifier = Modifier.size(16.dp))
-                    KomiText(
-                        text = stringResource(Res.string.feed_ai_summary_loading),
-                        role = KomiTextRole.Caption,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-            }
-
-            !summary.isNullOrBlank() -> {
-                KomiText(
-                    text = summary,
-                    role = KomiTextRole.Body,
-                    color = colors.onSurface,
-                    maxLines = 5,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            error != null -> {
-                KomiText(
-                    text = stringResource(Res.string.feed_ai_summary_error),
-                    role = KomiTextRole.Caption,
-                    color = colors.error,
-                )
-            }
-
-            else -> {
-                KomiText(
-                    text = stringResource(Res.string.feed_ai_summary_not_configured),
-                    role = KomiTextRole.Caption,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-        }
-        if (onGenerate != null && !loading) {
-            KomiButton(
-                onClick = onGenerate,
-                label = stringResource(Res.string.feed_ai_summary_retry),
-                variant = KomiButtonVariant.Tonal,
-                size = KomiButtonSize.Sm,
-            )
         }
     }
 }

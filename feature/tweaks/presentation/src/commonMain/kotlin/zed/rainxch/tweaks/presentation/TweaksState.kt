@@ -7,6 +7,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
+import zed.rainxch.core.domain.model.ai.AiSummaryProvider
 import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.AppTheme
@@ -107,6 +108,7 @@ data class TweaksState(
     val useMasterByScope: ImmutableMap<ProxyScope, Boolean> =
         ProxyScope.entries.associateWith { false }.toImmutableMap(),
     val isClearSeenHistoryDialogVisible: Boolean = false,
+    val aiSummaryProvider: AiSummaryProvider = AiSummaryProvider.POLLINATIONS,
     val aiSummaryBaseUrl: String = "",
     val aiSummaryApiKey: String = "",
     val aiSummaryModel: String = "",
